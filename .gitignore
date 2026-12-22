@@ -1,0 +1,14 @@
+# Secrets: commit .env.example, never .env
+.env
+**/.env
+
+# Logs and build output
+*.log
+logs/
+ReviewService/reviewservice
+ApiGateway/AuthInGo/AuthInGo
+dist/
+tmp/
+
+# Dependencies
+node_modules/
