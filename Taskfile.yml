@@ -1,5 +1,5 @@
 # Same commands locally and in CI.  Install: https://taskfile.dev/installation/
-#   task check          -> everything CI runs (format, lint, typecheck/vet, build)
+#   task check          -> everything CI runs (format, lint, typecheck/vet, build, test)
 #   task check:hotel    -> one service
 #   task --list         -> all tasks
 version: "3"
@@ -10,6 +10,8 @@ vars:
   # Go lint ratchet: only issues on lines changed since this ref fail
   LINT_BASE: '{{.LINT_BASE | default "origin/main"}}'
   GOLANGCI: golangci-lint run --config {{.ROOT_DIR}}/.golangci.yml
+  # CI sets GO_TEST_FLAGS=-race (the race detector needs cgo + gcc, usually missing on Windows)
+  GO_TEST_FLAGS: '{{.GO_TEST_FLAGS | default ""}}'
 
 tasks:
   default:
@@ -31,6 +33,7 @@ tasks:
       - task: fmt:check
       - task: lint
       - task: build
+      - task: test
 
   fmt:
     desc: Format all code (Prettier + gofmt)
@@ -70,6 +73,12 @@ tasks:
       - for: { var: GO_SERVICES }
         cmd: cd {{.ITEM}} && go vet ./... && go build ./...
 
+  test:
+    desc: Run Go tests (TS services have no test runner yet)
+    cmds:
+      - for: { var: GO_SERVICES }
+        cmd: cd {{.ITEM}} && go test {{.GO_TEST_FLAGS}} ./...
+
   # ---------- Per service ----------
   check:ts:
     internal: true
@@ -88,6 +97,7 @@ tasks:
       - go vet ./...
       - "{{.GOLANGCI}} --new-from-merge-base={{.LINT_BASE}} ./..."
       - go build ./...
+      - go test {{.GO_TEST_FLAGS}} ./...
 
   check:hotel:
     desc: All checks for HotelService
