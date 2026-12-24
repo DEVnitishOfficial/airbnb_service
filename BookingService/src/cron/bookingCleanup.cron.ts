@@ -1,21 +1,23 @@
-import cron from 'node-cron';
-import { PrismaClient } from '@prisma/client';
-import axios from 'axios';
+import cron from "node-cron";
+import { PrismaClient } from "@prisma/client";
+import axios from "axios";
 
 const prisma = new PrismaClient();
-const RELEASE_UNCONFIMED_BOOKINGS_URL = process.env.RELEASE_UNCONFIMED_BOOKINGS_URL || 'http://localhost:3001/api/v1/rooms/release';
+const RELEASE_UNCONFIMED_BOOKINGS_URL =
+  process.env.RELEASE_UNCONFIMED_BOOKINGS_URL || "http://localhost:3001/api/v1/rooms/release";
 
- const roomCleanupCron = cron.schedule('* * * * *', async () => {   // runs every minute
+const roomCleanupCron = cron.schedule("* * * * *", async () => {
+  // runs every minute
   console.log("Running cron job : Release expired bookings...");
   const currentTime = new Date();
 
   const expiredBookings = await prisma.booking.findMany({
     where: {
-      status: 'PENDING',
+      status: "PENDING",
       expiredAt: {
         lt: currentTime,
       },
-    }
+    },
   });
 
   for (const booking of expiredBookings) {
@@ -23,9 +25,9 @@ const RELEASE_UNCONFIMED_BOOKINGS_URL = process.env.RELEASE_UNCONFIMED_BOOKINGS_
       // 1. update booking status to EXPIRED in booking table
       await prisma.booking.update({
         where: { id: booking.id },
-        data: { 
-            status: 'EXPIRED',
-            releaseAt: new Date(), 
+        data: {
+          status: "EXPIRED",
+          releaseAt: new Date(),
         },
       });
 

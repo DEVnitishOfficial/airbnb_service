@@ -18,61 +18,64 @@ import { CreationOptional, InferAttributes, InferCreationAttributes, Model } fro
 import sequelize from "./sequelize";
 
 class Hotel extends Model<InferAttributes<Hotel>, InferCreationAttributes<Hotel>> {
-    declare id: CreationOptional<number>;
-    declare name: string;
-    declare address: string;
-    declare location: string;
-    declare createdAt: CreationOptional<Date>;
-    declare updatedAt: CreationOptional<Date>;
-    declare deletedAt: CreationOptional<Date | null>;
-    declare rating?: number;
-    declare ratingCount?: number;
+  declare id: CreationOptional<number>;
+  declare name: string;
+  declare address: string;
+  declare location: string;
+  declare createdAt: CreationOptional<Date>;
+  declare updatedAt: CreationOptional<Date>;
+  declare deletedAt: CreationOptional<Date | null>;
+  declare rating?: number;
+  declare ratingCount?: number;
 }
 
-Hotel.init({
+Hotel.init(
+  {
     // Define the attributes of the Hotel model which will be mapped to the database table columns for confirmation see you mysql database table and their columns.
     id: {
-        type: 'integer',
-        autoIncrement: true,
-        primaryKey: true,
+      type: "integer",
+      autoIncrement: true,
+      primaryKey: true,
     },
     name: {
-        type: 'string',
-        allowNull: false,
+      type: "string",
+      allowNull: false,
     },
     address: {
-        type: 'string',
-        allowNull: false,
+      type: "string",
+      allowNull: false,
     },
     location: {
-        type: 'string',
-        allowNull: false,
+      type: "string",
+      allowNull: false,
     },
     createdAt: {
-        type: 'date',
-        defaultValue: new Date(),
+      type: "date",
+      defaultValue: new Date(),
     },
     updatedAt: {
-        type: 'date',
-        defaultValue: new Date(),
+      type: "date",
+      defaultValue: new Date(),
     },
     deletedAt: {
-        type: 'date',
-        defaultValue: null,
+      type: "date",
+      defaultValue: null,
     },
     rating: {
-        type: 'decimal',
-        defaultValue: null,
+      type: "decimal",
+      defaultValue: null,
     },
     ratingCount: {
-        type: 'number',
-        defaultValue: null,
+      type: "number",
+      defaultValue: null,
     },
-}, {
-    tableName: 'hotels', // Specify the table name in the database from which the model will be mapped to. In this case, it is "hotels".
+  },
+  {
+    tableName: "hotels", // Specify the table name in the database from which the model will be mapped to. In this case, it is "hotels".
     sequelize: sequelize, // pass the database credentials to the sequelize instance
     underscored: true, // Use snake_case for column names in the database like created_at, updated_at here we have in Hotel model used "createdAt" and "updatedAt" which will be automatically converted into "created_at" and "updated_at" in the database.
     timestamps: true, // Enable timestamps for createdAt and updatedAt fields
-});
+  },
+);
 
 export default Hotel;
