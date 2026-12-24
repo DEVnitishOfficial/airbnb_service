@@ -1,10 +1,16 @@
 {
-  "name": "expresstypescripttemplate",
+  "name": "notification-service",
   "version": "1.0.0",
   "main": "server.ts",
   "scripts": {
     "start": "ts-node src/server.ts",
-    "dev": "nodemon src/server.ts"
+    "dev": "nodemon src/server.ts",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "repository": {
     "type": "git",
@@ -19,12 +25,17 @@
   "homepage": "https://github.com/DEVnitishOfficial/ExpressTypescriptTemplate#readme",
   "description": "",
   "devDependencies": {
+    "@eslint/js": "9.39.5",
     "@types/express": "^5.0.1",
     "@types/node": "^22.14.1",
     "@types/nodemailer": "^6.4.17",
+    "eslint": "9.39.5",
+    "globals": "17.15.1",
     "nodemon": "^3.1.9",
+    "prettier": "3.10.3",
     "ts-node": "^10.9.2",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "typescript-eslint": "8.77.0"
   },
   "dependencies": {
     "bullmq": "^5.53.2",
