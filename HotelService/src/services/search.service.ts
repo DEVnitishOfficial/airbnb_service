@@ -1,13 +1,12 @@
-
 import { ElasticsearchRepository } from "../repositories/elasticsearch.repository";
 
 export class SearchService {
-  constructor(private esRepo = new ElasticsearchRepository()) { }
+  constructor(private esRepo = new ElasticsearchRepository()) {}
 
-  async searchHotels(params: { 
-    id? : string | number;
-    name?: string; 
-    address?: string; 
+  async searchHotels(params: {
+    id?: string | number;
+    name?: string;
+    address?: string;
     location?: string;
     page?: number;
     size?: number;
@@ -16,11 +15,11 @@ export class SearchService {
     const must = [];
     const filter = [];
 
-    if(id){
+    if (id) {
       must.push({
         match: {
-          id: id
-        }
+          id: id,
+        },
       });
     }
 
@@ -48,9 +47,9 @@ export class SearchService {
       });
     }
 
-  // Pagination control
-  const page = Number(params.page) || 0;
-  const size = Number(params.size) || 20;
+    // Pagination control
+    const page = Number(params.page) || 0;
+    const size = Number(params.size) || 20;
 
     //  Construct ES query body
     const body = {
@@ -61,18 +60,19 @@ export class SearchService {
     };
 
     // Call repository search method
-      const res = await this.esRepo.search(body);
+    const res = await this.esRepo.search(body);
 
-      const hotels = res.hits.hits.map((hit: any) => hit._source);
+    const hotels = res.hits.hits.map((hit: any) => hit._source);
 
-      const total = typeof res.hits.total === "number" ? res.hits.total : res.hits.total?.value ?? 0;
+    const total =
+      typeof res.hits.total === "number" ? res.hits.total : (res.hits.total?.value ?? 0);
 
-      return {
-        total,
-        took: res?.took, // time taken by ES to execute the query
-        page,
-        size,
-        hotels,
-      };
+    return {
+      total,
+      took: res?.took, // time taken by ES to execute the query
+      page,
+      size,
+      hotels,
+    };
   }
 }

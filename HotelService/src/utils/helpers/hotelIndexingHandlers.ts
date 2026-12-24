@@ -2,7 +2,6 @@ import { ElasticsearchRepository } from "../../repositories/elasticsearch.reposi
 import { HotelRepository } from "../../repositories/hotel.repository";
 import { transformHotelToESDoc } from "../transformers/hotel.transformer";
 
-
 const esRepo = new ElasticsearchRepository();
 const hotelRepo = new HotelRepository();
 
@@ -43,5 +42,5 @@ export const hotelIndexingHandlers = {
     const hotelId = jobData;
     await esRepo.deleteHotel(hotelId);
     console.log(`Hotel ${hotelId} deleted successfully from Elasticsearch`);
-  }
+  },
 };

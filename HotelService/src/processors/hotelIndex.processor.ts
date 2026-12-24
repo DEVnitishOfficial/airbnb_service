@@ -1,7 +1,11 @@
 import { Job, Worker } from "bullmq";
 import { HOTEL_INDEXING_QUEUE } from "../queues/hotelIndex.queue";
 import { getRedisConnObject } from "../config/redis.config";
-import { HOTEL_DELETION_PAYLOAD, HOTEL_INDEXING_PAYLOAD, HOTEL_UPDATE_PAYLOAD } from "../producers/hotelIndex.producer";
+import {
+  HOTEL_DELETION_PAYLOAD,
+  HOTEL_INDEXING_PAYLOAD,
+  HOTEL_UPDATE_PAYLOAD,
+} from "../producers/hotelIndex.producer";
 import { hotelIndexingHandlers } from "../utils/helpers/hotelIndexingHandlers";
 
 const JOB_HANDLERS: Record<string, (data: any) => Promise<void>> = {
@@ -11,7 +15,6 @@ const JOB_HANDLERS: Record<string, (data: any) => Promise<void>> = {
   [HOTEL_UPDATE_PAYLOAD]: hotelIndexingHandlers.HOTEL_UPDATE_PAYLOAD,
   [HOTEL_DELETION_PAYLOAD]: hotelIndexingHandlers.HOTEL_DELETION_PAYLOAD,
 };
-
 
 const hotelIndexingProcessor = new Worker(
   HOTEL_INDEXING_QUEUE,
@@ -28,7 +31,7 @@ const hotelIndexingProcessor = new Worker(
   },
   {
     connection: getRedisConnObject(),
-  }
+  },
 );
 
 hotelIndexingProcessor.on("completed", (job) => {

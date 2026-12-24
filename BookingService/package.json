@@ -10,8 +10,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "prettier --ignore-path ../.gitignore --ignore-path ../.prettierignore --write .",
+    "format:check": "prettier --ignore-path ../.gitignore --ignore-path ../.prettierignore --check .",
     "prisma:generate": "prisma generate"
   },
   "repository": {

@@ -1,12 +1,7 @@
-import {
-  CreationOptional,
-  InferAttributes,
-  InferCreationAttributes,
-  Model,
-} from 'sequelize';
-import sequelize from './sequelize';
-import Hotel from './hotel';
-import RoomCategory from './roomCategory';
+import { CreationOptional, InferAttributes, InferCreationAttributes, Model } from "sequelize";
+import sequelize from "./sequelize";
+import Hotel from "./hotel";
+import RoomCategory from "./roomCategory";
 
 class Room extends Model<InferAttributes<Room>, InferCreationAttributes<Room>> {
   declare id: CreationOptional<number>;
@@ -24,61 +19,61 @@ class Room extends Model<InferAttributes<Room>, InferCreationAttributes<Room>> {
 Room.init(
   {
     id: {
-      type: 'INTEGER',
+      type: "INTEGER",
       autoIncrement: true,
       primaryKey: true,
     },
     hotelId: {
-      type: 'INTEGER',
+      type: "INTEGER",
       allowNull: false,
       references: {
         model: Hotel,
-        key: 'id',
+        key: "id",
       },
     },
     roomCategoryId: {
-      type: 'INTEGER',
+      type: "INTEGER",
       allowNull: false,
       references: {
         model: RoomCategory,
-        key: 'id',
+        key: "id",
       },
     },
     dateOfAvailability: {
-      type: 'DATE',
+      type: "DATE",
       allowNull: false,
     },
     price: {
-      type: 'INTEGER',
+      type: "INTEGER",
       allowNull: false,
     },
     roomNo: {
-      type: 'INTEGER',
+      type: "INTEGER",
       allowNull: false,
     },
     createdAt: {
-      type: 'DATE',
+      type: "DATE",
       defaultValue: new Date(),
     },
     updatedAt: {
-      type: 'DATE',
+      type: "DATE",
       defaultValue: new Date(),
     },
     deletedAt: {
-      type: 'DATE',
+      type: "DATE",
       defaultValue: null,
     },
     bookingId: {
-      type: 'INTEGER',
+      type: "INTEGER",
       defaultValue: null,
     },
   },
   {
-    tableName: 'rooms',
+    tableName: "rooms",
     sequelize: sequelize,
     underscored: true,
     timestamps: true,
-  }
+  },
 );
 
 export default Room;

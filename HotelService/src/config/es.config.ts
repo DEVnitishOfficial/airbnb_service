@@ -7,5 +7,5 @@ export default {
   username: ES_USERNAME,
   password: ES_PASSWORD,
   index: process.env.ES_HOTEL_INDEX || "hotels",
-  bulkChunkSize: Number(process.env.ES_BULK_CHUNK_SIZE || 500)
+  bulkChunkSize: Number(process.env.ES_BULK_CHUNK_SIZE || 500),
 };
