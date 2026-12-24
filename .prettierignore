@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+logs/
+package-lock.json
+**/prisma/migrations/
+*.hbs

@@ -1,0 +1,44 @@
+# golangci-lint v2 config, shared by ApiGateway/AuthInGo and ReviewService.
+# Run from a service folder: golangci-lint run --config <root>/.golangci.yml ./...
+#
+# Ratchet: CI and `task lint` pass --new-from-merge-base=origin/main, so only
+# issues on lines changed by the PR fail the build. The existing debt is
+# listed by `task lint:go:all` and is fixed as files are touched.
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  # "standard" = errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    - bodyclose # unclosed HTTP response bodies (service-to-service calls)
+    - gosec # security: SQL string building, weak crypto, file perms
+    - misspell
+    - sqlclosecheck # unclosed sql.Rows / sql.Stmt
+    - unconvert
+  settings:
+    errcheck:
+      exclude-functions:
+        # A failed rollback/close in deferred cleanup has no useful recovery
+        - (*database/sql.Tx).Rollback
+        - (io.Closer).Close
+        # Writing the HTTP response: if it fails the client is gone and there
+        # is nothing left to do, so checking it only adds noise
+        - (net/http.ResponseWriter).Write
+        - (*encoding/json.Encoder).Encode
+        - AuthInGo/utils.WriteJSONResponse
+        - AuthInGo/utils.WriteJSONSuccessResponse
+        - AuthInGo/utils.WriteJSONErrorResponse
+    gosec:
+      excludes:
+        - G104 # unhandled errors: duplicate of errcheck, which is configurable
+  exclusions:
+    presets:
+      - std-error-handling
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

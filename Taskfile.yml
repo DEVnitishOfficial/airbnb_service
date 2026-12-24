@@ -1,0 +1,113 @@
+# Same commands locally and in CI.  Install: https://taskfile.dev/installation/
+#   task check          -> everything CI runs (format, lint, typecheck/vet, build)
+#   task check:hotel    -> one service
+#   task --list         -> all tasks
+version: "3"
+
+vars:
+  TS_SERVICES: HotelService BookingService NotificationService
+  GO_SERVICES: ApiGateway/AuthInGo ReviewService
+  # Go lint ratchet: only issues on lines changed since this ref fail
+  LINT_BASE: '{{.LINT_BASE | default "origin/main"}}'
+  GOLANGCI: golangci-lint run --config {{.ROOT_DIR}}/.golangci.yml
+
+tasks:
+  default:
+    cmds:
+      - task --list
+    silent: true
+
+  # ---------- Aggregates ----------
+  install:
+    desc: Install dependencies for all Node services
+    cmds:
+      - for: { var: TS_SERVICES }
+        cmd: npm ci --prefix {{.ITEM}}
+      - npm run --prefix BookingService prisma:generate
+
+  check:
+    desc: Run every CI check for all services
+    cmds:
+      - task: fmt:check
+      - task: lint
+      - task: build
+
+  fmt:
+    desc: Format all code (Prettier + gofmt)
+    cmds:
+      - for: { var: TS_SERVICES }
+        cmd: npm run --prefix {{.ITEM}} format
+      - for: { var: GO_SERVICES }
+        cmd: gofmt -w {{.ITEM}}
+
+  fmt:check:
+    desc: Fail if any file is not formatted
+    cmds:
+      - for: { var: TS_SERVICES }
+        cmd: npm run --prefix {{.ITEM}} format:check
+      - for: { var: GO_SERVICES }
+        cmd: test -z "$(gofmt -l {{.ITEM}})" || (gofmt -l {{.ITEM}} && exit 1)
+
+  lint:
+    desc: ESLint + golangci-lint (Go - new issues only, same as CI)
+    cmds:
+      - for: { var: TS_SERVICES }
+        cmd: npm run --prefix {{.ITEM}} lint
+      - for: { var: GO_SERVICES }
+        cmd: cd {{.ITEM}} && {{.GOLANGCI}} --new-from-merge-base={{.LINT_BASE}} ./...
+
+  lint:go:all:
+    desc: Full Go lint report including existing debt (does not gate CI)
+    cmds:
+      - for: { var: GO_SERVICES }
+        cmd: cd {{.ITEM}} && {{.GOLANGCI}} --max-issues-per-linter=0 --max-same-issues=0 ./... || true
+
+  build:
+    desc: Typecheck/build TS services, vet/build Go services
+    cmds:
+      - for: { var: TS_SERVICES }
+        cmd: npm run --prefix {{.ITEM}} typecheck
+      - for: { var: GO_SERVICES }
+        cmd: cd {{.ITEM}} && go vet ./... && go build ./...
+
+  # ---------- Per service ----------
+  check:ts:
+    internal: true
+    dir: "{{.SERVICE}}"
+    cmds:
+      - npm run format:check
+      - npm run lint
+      - npm run typecheck
+      - npm run build
+
+  check:go:
+    internal: true
+    dir: "{{.SERVICE}}"
+    cmds:
+      - test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - go vet ./...
+      - "{{.GOLANGCI}} --new-from-merge-base={{.LINT_BASE}} ./..."
+      - go build ./...
+
+  check:hotel:
+    desc: All checks for HotelService
+    cmds: [{ task: check:ts, vars: { SERVICE: HotelService } }]
+
+  check:booking:
+    desc: All checks for BookingService
+    cmds:
+      - npm run --prefix BookingService prisma:generate
+      - task: check:ts
+        vars: { SERVICE: BookingService }
+
+  check:notification:
+    desc: All checks for NotificationService
+    cmds: [{ task: check:ts, vars: { SERVICE: NotificationService } }]
+
+  check:gateway:
+    desc: All checks for ApiGateway (AuthInGo)
+    cmds: [{ task: check:go, vars: { SERVICE: ApiGateway/AuthInGo } }]
+
+  check:review:
+    desc: All checks for ReviewService
+    cmds: [{ task: check:go, vars: { SERVICE: ReviewService } }]
