@@ -1,0 +1,249 @@
+# PR pipeline: runs the same Taskfile commands you run locally (`task check:<service>`).
+# Only services touched by the PR are checked; `ci-passed` is the single required status check.
+name: ci-pr
+
+on:
+  pull_request:
+    branches: [main]
+
+# A new push to the same PR cancels the run that is now out of date
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# Least privilege: jobs get read-only access unless they ask for more
+permissions:
+  contents: read
+
+jobs:
+  # Work out which services the PR touches. Shared config files trigger every service.
+  changes:
+    name: detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read # paths-filter lists the PR's files through the API
+    outputs:
+      ts: ${{ steps.ts.outputs.changes }}
+      go: ${{ steps.go.outputs.changes }}
+    steps:
+      - id: ts
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            hotel:
+              - "HotelService/**"
+              - ".github/workflows/ci-pr.yaml"
+              - "Taskfile.yml"
+              - ".nvmrc"
+              - ".gitignore"
+              - ".prettierrc.json"
+              - ".prettierignore"
+            booking:
+              - "BookingService/**"
+              - ".github/workflows/ci-pr.yaml"
+              - "Taskfile.yml"
+              - ".nvmrc"
+              - ".gitignore"
+              - ".prettierrc.json"
+              - ".prettierignore"
+            notification:
+              - "NotificationService/**"
+              - ".github/workflows/ci-pr.yaml"
+              - "Taskfile.yml"
+              - ".nvmrc"
+              - ".gitignore"
+              - ".prettierrc.json"
+              - ".prettierignore"
+      - id: go
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            gateway:
+              - "ApiGateway/**"
+              - ".github/workflows/ci-pr.yaml"
+              - "Taskfile.yml"
+              - ".golangci.yml"
+            review:
+              - "ReviewService/**"
+              - ".github/workflows/ci-pr.yaml"
+              - "Taskfile.yml"
+              - ".golangci.yml"
+
+  ts:
+    name: ts (${{ matrix.service }})
+    needs: changes
+    if: needs.changes.outputs.ts != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false # one broken service should not hide the results of the others
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.ts) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve service directory
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          case "$SERVICE" in
+            hotel)        dir=HotelService ;;
+            booking)      dir=BookingService ;;
+            notification) dir=NotificationService ;;
+            *) echo "::error::unknown service $SERVICE"; exit 1 ;;
+          esac
+          echo "SERVICE_DIR=$dir" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: ${{ env.SERVICE_DIR }}/package-lock.json
+
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: 3.55.0
+
+      - name: Install dependencies
+        run: npm ci --prefix "$SERVICE_DIR"
+
+      - name: Format, lint, typecheck, build
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: task "check:$SERVICE"
+
+  go:
+    name: go (${{ matrix.service }})
+    needs: changes
+    if: needs.changes.outputs.go != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.go) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the lint ratchet needs the merge base with main
+          persist-credentials: false
+
+      - name: Resolve service directory
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          case "$SERVICE" in
+            gateway) dir=ApiGateway/AuthInGo ;;
+            review)  dir=ReviewService ;;
+            *) echo "::error::unknown service $SERVICE"; exit 1 ;;
+          esac
+          echo "SERVICE_DIR=$dir" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ env.SERVICE_DIR }}/go.mod
+          cache-dependency-path: ${{ env.SERVICE_DIR }}/go.sum
+
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: v2.16.0
+          install-only: true # Task runs it, so the flags match local runs
+
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: 3.55.0
+
+      - name: gofmt, vet, lint (new issues only), build, test -race
+        env:
+          SERVICE: ${{ matrix.service }}
+          BASE_REF: ${{ github.base_ref }}
+        run: task "check:$SERVICE" LINT_BASE="origin/$BASE_REF" GO_TEST_FLAGS=-race
+
+  secrets-scan:
+    name: secrets scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The binary is used directly (not gitleaks-action) and its checksum is verified
+      - name: Install gitleaks
+        run: |
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$tarball" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
+          echo "${GITLEAKS_SHA256}  ${tarball}" | sha256sum -c -
+          tar -xzf "$tarball" gitleaks
+          sudo mv gitleaks /usr/local/bin/
+
+      # Scan only the commits this PR adds, so history that predates the scan does not block every PR
+      - name: Scan PR commits
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: gitleaks git --redact --verbose --log-opts="origin/${BASE_REF}..HEAD"
+
+  # Report-only for now: existing findings are fixed in a separate deps PR, then this becomes blocking
+  deps-audit:
+    name: dependency audit (report only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ApiGateway/AuthInGo/go.mod
+          cache: false
+
+      - name: npm audit (production dependencies, high and above)
+        run: |
+          for dir in HotelService BookingService NotificationService; do
+            echo "::group::$dir"
+            if ! npm audit --prefix "$dir" --omit=dev --audit-level=high; then
+              echo "::warning title=npm audit::$dir has high or critical vulnerabilities"
+            fi
+            echo "::endgroup::"
+          done
+
+      - name: govulncheck
+        run: |
+          for dir in ApiGateway/AuthInGo ReviewService; do
+            echo "::group::$dir"
+            if ! (cd "$dir" && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...); then
+              echo "::warning title=govulncheck::$dir has reachable vulnerabilities"
+            fi
+            echo "::endgroup::"
+          done
+
+  # The one check to mark as required on main. Skipped jobs (service not touched) count as passing;
+  # a failed or cancelled job fails this one.
+  ci-passed:
+    name: ci-passed
+    if: always()
+    needs: [changes, ts, go, secrets-scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check required job results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$RESULTS" | jq -e 'to_entries | any(.value.result == "failure" or .value.result == "cancelled")' > /dev/null; then
+            echo "::error::one or more required jobs failed"
+            exit 1
+          fi
