@@ -1,0 +1,60 @@
+# PR titles must follow Conventional Commits with a service scope, e.g.
+#   fix(booking): reject confirm on an expired booking
+#   feat(gateway): add refresh tokens
+# PRs are squash-merged, so the title becomes the commit message on main (and later the changelog).
+# Separate from ci-pr.yaml so editing a title re-runs only this check.
+name: pr-title
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr-title:
+    name: pr-title
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            refactor
+            test
+            docs
+            style
+            build
+            ci
+            chore
+            revert
+          scopes: |
+            gateway
+            hotel
+            booking
+            notification
+            review
+            ci
+            repo
+            docs
+            deps
+          requireScope: true
+          # "add refresh tokens", not "Add refresh tokens" or "added refresh tokens."
+          subjectPattern: ^[a-z].*[^.]$
+          subjectPatternError: |
+            The subject "{subject}" in "{title}" must start with a lowercase letter and must not end with a period.
+          # With one commit, squash merge suggests the commit message instead of the title: check it too
+          validateSingleCommit: true
