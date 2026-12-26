@@ -1,0 +1,67 @@
+# Static security analysis (GitHub CodeQL) for Go, TypeScript/JavaScript and the workflows themselves.
+# Results appear in the Security tab and as PR annotations. A PR fails the "CodeQL" check only for
+# alerts it introduces; existing alerts are tracked on main and fixed as audit items.
+name: codeql
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main] # keeps the baseline on main current, so PRs show only new alerts
+  schedule:
+    - cron: "23 3 * * 1" # weekly, to pick up new queries even when the code does not change
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write # upload results to code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: go
+            build-mode: manual # two Go modules in subfolders: build each explicitly
+          - language: javascript-typescript
+            build-mode: none
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - if: matrix.language == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ApiGateway/AuthInGo/go.mod
+          cache-dependency-path: |
+            ApiGateway/AuthInGo/go.sum
+            ReviewService/go.sum
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+
+      - if: matrix.build-mode == 'manual'
+        name: Build Go services
+        run: |
+          (cd ApiGateway/AuthInGo && go build ./...)
+          (cd ReviewService && go build ./...)
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}

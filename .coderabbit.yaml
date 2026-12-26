@@ -1,0 +1,123 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# AI code review. Findings rated critical or major block the PR (CodeRabbit requests changes);
+# minor and trivial findings are suggestions only. Lint, format and secrets are enforced by CI,
+# so the matching CodeRabbit tools are turned off to avoid duplicate comments.
+language: en-US
+tone_instructions: >-
+  Be direct and specific. Rate correctness, security, data-integrity and concurrency bugs as
+  critical or major. Rate style, naming and readability as minor or trivial. Skip praise.
+
+reviews:
+  profile: chill
+  # Blocking: request changes for critical/major findings; approve once they are resolved.
+  # Override for a false positive: reply on the thread explaining why, then comment
+  # "@coderabbitai resolve" (or "@coderabbitai approve" on the PR).
+  auto_approvals:
+    enabled: true
+    min_blocking_severity: major
+    allow_author_approval: true
+
+  high_level_summary: true
+  sequence_diagrams: true
+  changed_files_summary: true
+  estimate_code_review_effort: true
+  review_details: false
+  suggested_reviewers: false
+  suggested_labels: false
+  poem: false
+  in_progress_fortune: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+
+  path_filters:
+    - "!**/package-lock.json"
+    - "!**/go.sum"
+    - "!**/dist/**"
+    - "!**/node_modules/**"
+
+  pre_merge_checks:
+    title:
+      mode: "off" # enforced by the pr-title workflow
+    description:
+      mode: warning
+
+  path_instructions:
+    - path: "ApiGateway/**"
+      instructions: |
+        Go API gateway: authentication (JWT), RBAC and the reverse proxy to every service. Treat as internet-facing.
+        - JWTs must carry and check an expiry. Signing secrets come only from env, with no hard-coded fallback.
+        - DB connections are opened once at startup and shared; never open a connection per request or in middleware.
+        - The user identity comes from verified JWT claims, never from the request body, query or a client header.
+        - Every route except signup, login and health needs auth; role/permission management needs an admin role.
+        - Internal service-to-service routes must not be reachable through the public proxy.
+        - SQL uses placeholders only; flag any SQL built with fmt.Sprintf or string concatenation.
+        - Never log passwords, tokens, secrets or full request bodies containing them.
+        - Client mistakes (bad credentials, validation) return 4xx, not 500. No internal error details in responses.
+    - path: "BookingService/**"
+      instructions: |
+        Booking: correctness under concurrency is the top priority.
+        - Room availability checks and updates happen atomically (transaction plus lock); flag read-then-write races.
+        - Date ranges are half-open [checkIn, checkOut); flag BETWEEN or inclusive overlap checks.
+        - The booking amount is computed on the server from prices; never trust a client-supplied amount.
+        - State transitions are validated: only an unexpired pending booking can be confirmed; cancelled and
+          expired bookings cannot be confirmed.
+        - Errors must propagate; flag catch blocks that swallow errors, or code that releases inventory after a failure.
+        - Idempotency keys must be honoured on create and confirm.
+    - path: "HotelService/**"
+      instructions: |
+        Hotel catalogue: Sequelize (MySQL) as the source of truth, Elasticsearch for search, BullMQ workers.
+        - Soft-deleted rows (deletedAt) must be excluded from reads and from the search index.
+        - Every DB write that affects search must enqueue a matching index/update/delete job.
+        - List and search endpoints need pagination with an upper bound on page size.
+    - path: "ReviewService/**"
+      instructions: |
+        Go review service with a rating aggregation cron.
+        - Ratings are validated (1 to 5); one review per user per hotel unless the design says otherwise.
+        - MySQL named locks (GET_LOCK) must be acquired and released on the same connection (sql.Conn), not the pool.
+        - Close rows and check rows.Err(); propagate context.
+    - path: "NotificationService/**"
+      instructions: |
+        Email worker (BullMQ, nodemailer, Handlebars).
+        - User-supplied values in templates must be escaped (no triple-stash {{{ }}} on user input).
+        - Never log SMTP credentials or full email bodies with personal data.
+        - Jobs must be safe to retry (no duplicate sends on retry where avoidable).
+    - path: "**/*.ts"
+      instructions: |
+        - Validate request input at the boundary (zod validators) before it reaches services.
+        - Avoid `any` in new code. Errors go through AppError and the error middleware; no stack traces in responses.
+        - Await every promise; flag floating promises and missing error handling in async code.
+    - path: "**/*.go"
+      instructions: |
+        - Check every error; wrap with context (fmt.Errorf("...: %w", err)).
+        - Pass context.Context through request paths and DB calls; set timeouts on outbound HTTP calls.
+    - path: ".github/workflows/**"
+      instructions: |
+        - Least-privilege permissions per job; third-party actions pinned to a full commit SHA.
+        - Never interpolate untrusted input (PR title, branch name, body) directly into run: scripts; pass it via env.
+
+  tools:
+    # Enforced by CI with the repo's own configs
+    eslint:
+      enabled: false
+    golangci-lint:
+      enabled: false
+    gitleaks:
+      enabled: false
+    # Not enforced by CI, so CodeRabbit runs them
+    actionlint:
+      enabled: true
+    zizmor:
+      enabled: true
+    semgrep:
+      enabled: true
+    osvScanner:
+      enabled: true
+    github-checks:
+      enabled: true
+
+chat:
+  art: false
+  auto_reply: true
