@@ -71,7 +71,6 @@ jobs:
               - ".golangci.yml"
 
   ts:
-    name: ts (${{ matrix.service }})
     needs: changes
     if: needs.changes.outputs.ts != '[]'
     runs-on: ubuntu-latest
@@ -116,7 +115,6 @@ jobs:
         run: task "check:$SERVICE"
 
   go:
-    name: go (${{ matrix.service }})
     needs: changes
     if: needs.changes.outputs.go != '[]'
     runs-on: ubuntu-latest
