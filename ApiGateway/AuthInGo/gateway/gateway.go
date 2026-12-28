@@ -15,7 +15,6 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 )
 
 // Route is one endpoint the gateway forwards. Pattern is the service's own
@@ -87,10 +86,10 @@ func NewGatewayRouter(auth *middlewares.Authenticator, services []Service) http.
 	for _, svc := range services {
 		proxy := utils.ProxyToService(svc.Target, svc.Prefix)
 		r.Route(svc.Prefix, func(sr chi.Router) {
-			// The path is validated first, then one trailing slash is ignored
-			// for matching, as the Express services do: "/hotels/" reaches the
-			// same route (and the same role check) as "/hotels".
-			sr.Use(rejectAmbiguousPaths, middleware.StripSlashes)
+			// The path is validated first, then one trailing slash is dropped:
+			// "/hotels/" reaches the same route (and the same role check) as
+			// "/hotels", and the service receives "/hotels".
+			sr.Use(rejectAmbiguousPaths, stripTrailingSlash)
 			sr.NotFound(notFound)
 			sr.MethodNotAllowed(notFound)
 			for _, rt := range svc.Routes {
@@ -126,5 +125,27 @@ func rejectAmbiguousPaths(next http.Handler) http.Handler {
 			return
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+// stripTrailingSlash drops one trailing slash from the path used for route
+// matching and from the URL that is forwarded, so both agree. The services
+// differ here: Express accepts "/booking/", but chi in ReviewService does not.
+func stripTrailingSlash(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.URL.Path) <= 1 || !strings.HasSuffix(r.URL.Path, "/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		u := *r.URL
+		u.Path = strings.TrimSuffix(u.Path, "/")
+		u.RawPath = strings.TrimSuffix(u.RawPath, "/")
+		r2 := new(http.Request)
+		*r2 = *r
+		r2.URL = &u
+		if rctx := chi.RouteContext(r.Context()); rctx != nil && len(rctx.RoutePath) > 1 {
+			rctx.RoutePath = strings.TrimSuffix(rctx.RoutePath, "/")
+		}
+		next.ServeHTTP(w, r2)
 	})
 }

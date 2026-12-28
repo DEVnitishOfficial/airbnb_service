@@ -197,8 +197,12 @@ func TestAdminRoutes(t *testing.T) {
 func TestTrailingSlashMatchesTheSameRoute(t *testing.T) {
 	f := newFixture(t)
 
-	if code := f.send(http.MethodGet, "/hotelService/api/v1/hotels/search/", f.userToken); code != http.StatusTeapot {
+	if code := f.send(http.MethodGet, "/hotelService/api/v1/hotels/search/?city=goa", f.userToken); code != http.StatusTeapot {
 		t.Fatalf("GET search/ as user: status %d, want the backend's 418", code)
+	}
+	// The service gets the slashless path: not every backend accepts both.
+	if got := f.hotel.last(); got.URL.Path != "/api/v1/hotels/search" || got.URL.RawQuery != "city=goa" {
+		t.Fatalf("backend got %s?%s, want /api/v1/hotels/search?city=goa", got.URL.Path, got.URL.RawQuery)
 	}
 	// The slash form keeps the route's roles.
 	if code := f.send(http.MethodPost, "/hotelService/api/v1/hotels/", f.userToken); code != http.StatusForbidden {
@@ -206,6 +210,9 @@ func TestTrailingSlashMatchesTheSameRoute(t *testing.T) {
 	}
 	if code := f.send(http.MethodPost, "/hotelService/api/v1/hotels/", f.adminToken); code != http.StatusTeapot {
 		t.Fatalf("POST hotels/ as admin: status %d, want the backend's 418", code)
+	}
+	if got := f.hotel.last().URL.Path; got != "/api/v1/hotels" {
+		t.Fatalf("backend got %s, want /api/v1/hotels", got)
 	}
 	// An internal route stays hidden with a slash too.
 	if code := f.send(http.MethodPost, "/hotelService/api/v1/rooms/release/", f.adminToken); code != http.StatusNotFound {
