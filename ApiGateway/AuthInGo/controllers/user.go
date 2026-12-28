@@ -6,6 +6,7 @@ package controllers
 
 import (
 	"AuthInGo/dto"
+	"AuthInGo/requestctx"
 	services "AuthInGo/services"
 	"AuthInGo/utils"
 	"fmt"
@@ -67,7 +68,7 @@ func (uc *UserController) GetUserById(w http.ResponseWriter, r *http.Request) {
 
 	userId := r.URL.Query().Get("id")
 	if userId == "" {
-		userId = r.Context().Value("userID").(string)
+		userId, _ = requestctx.UserID(r.Context())
 	}
 	fmt.Println("userId from the context or query param:", userId)
 
@@ -109,8 +110,6 @@ func (uc *UserController) LoginUser(w http.ResponseWriter, r *http.Request) {
 	fmt.Println("LoginUser is called in UserController")
 
 	payload := r.Context().Value("payload").(dto.LoginUserRequestDto)
-
-	fmt.Println("LoginUserRequestDto:", payload)
 
 	jwtToken, err := uc.userService.LoginUser(&payload)
 

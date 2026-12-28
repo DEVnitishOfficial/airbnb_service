@@ -2,63 +2,54 @@ package middlewares
 
 import (
 	dbConfig "AuthInGo/config/db"
-	env "AuthInGo/config/env"
 	repo "AuthInGo/db/repositories"
-	"context"
+	"AuthInGo/requestctx"
+	"AuthInGo/token"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func JWTAuthMiddleware(next http.Handler) http.Handler {
+// TokenParser verifies an access token and returns its claims.
+type TokenParser interface {
+	Parse(tokenString string) (*token.Claims, error)
+}
+
+// Authenticator holds what the auth middleware needs, so it is built once at
+// startup with a validated secret instead of reading the environment on every
+// request.
+type Authenticator struct {
+	tokens TokenParser
+}
+
+func NewAuthenticator(tokens TokenParser) *Authenticator {
+	return &Authenticator{tokens: tokens}
+}
+
+// Authenticate rejects a request with 401 unless it carries a valid, unexpired
+// "Authorization: Bearer <token>" header, and puts the user on the context.
+func (a *Authenticator) Authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authHeader := r.Header.Get("Authorization")
-
 		if authHeader == "" {
 			http.Error(w, "Authorization header is required", http.StatusUnauthorized)
 			return
 		}
 
-		if !strings.HasPrefix(authHeader, "Bearer ") {
-			http.Error(w, "Invalid authorization header it must start with Bearer", http.StatusUnauthorized)
+		tokenString, found := strings.CutPrefix(authHeader, "Bearer ")
+		if !found || tokenString == "" {
+			http.Error(w, "Authorization header must be: Bearer <token>", http.StatusUnauthorized)
 			return
 		}
 
-		token := strings.TrimPrefix(authHeader, "Bearer ")
-
-		if token == "" {
-			http.Error(w, "Token is required", http.StatusUnauthorized)
-			return
-		}
-
-		// create a new map to hold the claims
-		claims := jwt.MapClaims{}
-
-		_, err := jwt.ParseWithClaims(token, &claims, func(token *jwt.Token) (interface{}, error) {
-			return []byte(env.GetString("JWT_SECRET", "DNKN_TOKEN")), nil
-		})
-
+		claims, err := a.tokens.Parse(tokenString)
 		if err != nil {
-			http.Error(w, "Invalid token", http.StatusUnauthorized)
+			http.Error(w, "Invalid or expired token", http.StatusUnauthorized)
 			return
 		}
 
-		userId, okId := claims["id"].(float64)
-
-		email, okEmail := claims["email"].(string)
-
-		if !okId || !okEmail {
-			http.Error(w, "Invalid token claims", http.StatusUnauthorized)
-			return
-		}
-
-		fmt.Println("Authenticated user ID:", int64(userId), "Email:", email)
-
-		ctx := context.WithValue(r.Context(), "userID", strconv.FormatFloat(userId, 'f', 0, 64))
-		ctx = context.WithValue(ctx, "email", email)
+		ctx := requestctx.WithUser(r.Context(), strconv.FormatInt(claims.UserID, 10), claims.Email)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -71,7 +62,7 @@ func RequireAllRoles(roles ...string) func(http.Handler) http.Handler {
 
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 
-			userIdStr := r.Context().Value("userID").(string)
+			userIdStr, _ := requestctx.UserID(r.Context())
 			userId, err := strconv.ParseInt(userIdStr, 10, 64)
 			if err != nil {
 				http.Error(w, "Invalid user ID", http.StatusUnauthorized)
@@ -112,7 +103,7 @@ func RequireAnyRole(roles ...string) func(http.Handler) http.Handler {
 
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 
-			userIdStr := r.Context().Value("userID").(string)
+			userIdStr, _ := requestctx.UserID(r.Context())
 			userId, err := strconv.ParseInt(userIdStr, 10, 64)
 			if err != nil {
 				http.Error(w, "Invalid user ID", http.StatusUnauthorized)

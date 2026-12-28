@@ -5,8 +5,10 @@ import (
 	config "AuthInGo/config/env"
 	"AuthInGo/controllers"
 	repo "AuthInGo/db/repositories"
+	"AuthInGo/middlewares"
 	"AuthInGo/router"
 	service "AuthInGo/services"
+	"AuthInGo/token"
 	"fmt"
 	"net/http"
 	"time"
@@ -37,6 +39,14 @@ func NewApplication(config Config) *Application {
 
 func (app *Application) Run() error {
 
+	// Validate the token config before anything else: a missing or weak
+	// JWT_SECRET must stop the service, not let it start insecurely.
+	tokens, err := token.NewManagerFromEnv()
+	if err != nil {
+		return fmt.Errorf("token config: %w", err)
+	}
+	auth := middlewares.NewAuthenticator(tokens)
+
 	db, err := dbConfig.SetupDB()
 
 	if err != nil {
@@ -50,7 +60,7 @@ func (app *Application) Run() error {
 	rpr := repo.NewRolePermissionRepository(db)
 	urr := repo.NewUserRoleRepository(db)
 
-	us := service.NewUserService(ur)
+	us := service.NewUserService(ur, tokens)
 	rs := service.NewRoleService(rr)
 	ps := service.NewPermissionService(pr)
 	rps := service.NewRolePermissionService(rpr)
@@ -62,17 +72,17 @@ func (app *Application) Run() error {
 	rpc := controllers.NewRolePermissionController(rps)
 	urc := controllers.NewUserRoleController(urs)
 
-	uRouter := router.NewUserRouter(*uc)
-	rRouter := router.NewRoleRouter(*rc)
+	uRouter := router.NewUserRouter(*uc, auth)
+	rRouter := router.NewRoleRouter(*rc, auth)
 	pRouter := router.NewPermissionRouter(*pc)
-	rpRouter := router.NewRolePermissionRouter(*rpc)
-	urRouter := router.NewUserRoleRouter(*urc)
+	rpRouter := router.NewRolePermissionRouter(*rpc, auth)
+	urRouter := router.NewUserRoleRouter(*urc, auth)
 
 	//returning reference of the created server
 	server := &http.Server{
 		// below is the configuration of the server
 		Addr:         app.Config.Addr,
-		Handler:      router.SetUpRouter(uRouter, rRouter, pRouter, rpRouter, urRouter),
+		Handler:      router.SetUpRouter(auth, uRouter, rRouter, pRouter, rpRouter, urRouter),
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
 	}

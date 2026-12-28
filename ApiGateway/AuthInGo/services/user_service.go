@@ -1,17 +1,18 @@
 package service
 
 import (
-	env "AuthInGo/config/env"
 	db "AuthInGo/db/repositories"
 	"AuthInGo/dto"
 	"AuthInGo/models"
 	"AuthInGo/utils"
 	"fmt"
 	"strconv"
-
-	// "github.com/golang-jwt/jwt"
-	"github.com/golang-jwt/jwt/v5"
 )
+
+// TokenIssuer signs an access token for a user who has just signed in.
+type TokenIssuer interface {
+	Issue(userID int64, email string) (string, error)
+}
 
 // interface for user service
 type UserService interface {
@@ -27,12 +28,14 @@ type UserService interface {
 //	This field can hold any object that satisfies the db.UserRepository interface
 type UserServiceImpl struct {
 	userRepository db.UserRepository // dependency injection of UserRepository
+	tokens         TokenIssuer
 }
 
 // constructor for UserService
-func NewUserService(_userRepository db.UserRepository) UserService {
+func NewUserService(_userRepository db.UserRepository, tokens TokenIssuer) UserService {
 	return &UserServiceImpl{
 		userRepository: _userRepository,
+		tokens:         tokens,
 	}
 }
 
@@ -102,20 +105,12 @@ func (u *UserServiceImpl) LoginUser(payload *dto.LoginUserRequestDto) (string, e
 
 	// step:4 if password matches, print a JWT token else return error saying password not match
 
-	jwtPayload := jwt.MapClaims{
-		"email": user.Email,
-		"id":    user.ID,
-	}
-
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwtPayload)
-	tokenString, err := token.SignedString([]byte(env.GetString("JWT_SECRET", "DNKN_TOKEN")))
-
+	tokenString, err := u.tokens.Issue(user.ID, user.Email)
 	if err != nil {
 		fmt.Println("Got error while generating token", err)
 		return "", err
 	}
 
-	fmt.Println("JWT TOKEN", tokenString)
 	return tokenString, nil
 
 }
