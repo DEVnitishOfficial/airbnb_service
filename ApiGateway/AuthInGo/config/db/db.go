@@ -4,10 +4,41 @@ import (
 	env "AuthInGo/config/env"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/go-sql-driver/mysql"
 )
 
+// PoolSettings bounds the connection pool. Without a limit, database/sql
+// opens as many connections as there are concurrent queries, so one traffic
+// spike can use up MySQL max_connections (151 by default) for every client.
+type PoolSettings struct {
+	MaxOpenConns    int
+	MaxIdleConns    int
+	ConnMaxLifetime time.Duration
+}
+
+// PoolSettingsFromEnv reads DB_MAX_OPEN_CONNS, DB_MAX_IDLE_CONNS and
+// DB_CONN_MAX_LIFETIME (a Go duration). Defaults: 25, 25, 5m. Invalid values
+// fall back to the defaults, and idle connections never exceed open ones.
+func PoolSettingsFromEnv() PoolSettings {
+	maxOpen := env.GetInt("DB_MAX_OPEN_CONNS", 25)
+	if maxOpen <= 0 {
+		maxOpen = 25
+	}
+	maxIdle := env.GetInt("DB_MAX_IDLE_CONNS", maxOpen)
+	if maxIdle < 0 || maxIdle > maxOpen {
+		maxIdle = maxOpen
+	}
+	lifetime, err := time.ParseDuration(env.GetString("DB_CONN_MAX_LIFETIME", "5m"))
+	if err != nil || lifetime <= 0 {
+		lifetime = 5 * time.Minute
+	}
+	return PoolSettings{MaxOpenConns: maxOpen, MaxIdleConns: maxIdle, ConnMaxLifetime: lifetime}
+}
+
+// SetupDB opens the single connection pool for the app. Call it once at
+// startup and share the *sql.DB; never call it per request.
 func SetupDB() (*sql.DB, error) {
 	cfg := mysql.NewConfig()
 	cfg.User = env.GetString("DB_USER", "root")
@@ -28,10 +59,17 @@ func SetupDB() (*sql.DB, error) {
 		fmt.Println("Error connecting to the database:", err)
 		return nil, err
 	}
+	pool := PoolSettingsFromEnv()
+	db.SetMaxOpenConns(pool.MaxOpenConns)
+	db.SetMaxIdleConns(pool.MaxIdleConns)
+	// Recycle connections before MySQL or a proxy drops them as idle.
+	db.SetConnMaxLifetime(pool.ConnMaxLifetime)
+
 	fmt.Println("Trying to ping the database...")
 	pingErr := db.Ping()
 	if pingErr != nil {
 		fmt.Println("Error pinging the database:", pingErr)
+		_ = db.Close()
 		return nil, pingErr
 	}
 	fmt.Println("Successfully connected to the database!", cfg.DBName)

@@ -28,7 +28,7 @@ func newProtectedHandler(t *testing.T) (http.Handler, *token.Manager) {
 		email, _ := requestctx.Email(r.Context())
 		_, _ = w.Write([]byte(id + "|" + email))
 	})
-	return NewAuthenticator(tokens).Authenticate(next), tokens
+	return NewAuthenticator(tokens, nil).Authenticate(next), tokens
 }
 
 func call(h http.Handler, authHeader string) *httptest.ResponseRecorder {

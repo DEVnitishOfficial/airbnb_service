@@ -1,11 +1,9 @@
 package middlewares
 
 import (
-	dbConfig "AuthInGo/config/db"
-	repo "AuthInGo/db/repositories"
 	"AuthInGo/requestctx"
 	"AuthInGo/token"
-	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -16,15 +14,23 @@ type TokenParser interface {
 	Parse(tokenString string) (*token.Claims, error)
 }
 
-// Authenticator holds what the auth middleware needs, so it is built once at
-// startup with a validated secret instead of reading the environment on every
-// request.
-type Authenticator struct {
-	tokens TokenParser
+// RoleChecker answers role questions for a user. In the app it is the user
+// role repository, built once on the shared database pool.
+type RoleChecker interface {
+	HasAllRoles(userID int64, roleNames []string) (bool, error)
+	HasAnyRole(userID int64, roleNames []string) (bool, error)
 }
 
-func NewAuthenticator(tokens TokenParser) *Authenticator {
-	return &Authenticator{tokens: tokens}
+// Authenticator holds what the auth and role middlewares need. It is built
+// once at startup, so every request reuses the same validated secret and the
+// same database pool instead of creating its own.
+type Authenticator struct {
+	tokens TokenParser
+	roles  RoleChecker
+}
+
+func NewAuthenticator(tokens TokenParser, roles RoleChecker) *Authenticator {
+	return &Authenticator{tokens: tokens, roles: roles}
 }
 
 // Authenticate rejects a request with 401 unless it carries a valid, unexpired
@@ -54,85 +60,51 @@ func (a *Authenticator) Authenticate(next http.Handler) http.Handler {
 	})
 }
 
-func RequireAllRoles(roles ...string) func(http.Handler) http.Handler {
-
-	// function that can create a middleware for checking the above set of roles
-
+// roleCheck runs one role query for the authenticated user and lets the
+// request through only if it returns true. Both role middlewares share it.
+func (a *Authenticator) roleCheck(check func(userID int64) (bool, error)) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
-
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-
-			userIdStr, _ := requestctx.UserID(r.Context())
-			userId, err := strconv.ParseInt(userIdStr, 10, 64)
+			userIDStr, ok := requestctx.UserID(r.Context())
+			if !ok {
+				http.Error(w, "Authentication required", http.StatusUnauthorized)
+				return
+			}
+			userID, err := strconv.ParseInt(userIDStr, 10, 64)
 			if err != nil {
-				http.Error(w, "Invalid user ID", http.StatusUnauthorized)
+				http.Error(w, "Authentication required", http.StatusUnauthorized)
 				return
 			}
 
-			dbConn, dbErr := dbConfig.SetupDB()
-			if dbErr != nil {
-				http.Error(w, "Database connection error: "+dbErr.Error(), http.StatusInternalServerError)
+			allowed, err := check(userID)
+			if err != nil {
+				// Log the cause, but never send database errors to the client.
+				log.Printf("role check failed for user %d: %v", userID, err)
+				http.Error(w, "Internal server error", http.StatusInternalServerError)
 				return
 			}
-
-			urr := repo.NewUserRoleRepository(dbConn)
-
-			hasAllRoles, hasAllRolesErr := urr.HasAllRoles(userId, roles)
-			fmt.Println("userid", userId, "roles", roles, "hasAllRoles", hasAllRoles)
-			if hasAllRolesErr != nil {
-				http.Error(w, "Error checking user roles: "+hasAllRolesErr.Error(), http.StatusInternalServerError)
+			if !allowed {
+				http.Error(w, "Forbidden: you do not have the required role", http.StatusForbidden)
 				return
 			}
-
-			if !hasAllRoles {
-				http.Error(w, "Forbidden: You do not have the required roles", http.StatusForbidden)
-				return
-			}
-
-			fmt.Println("User has all required roles:", roles)
 
 			next.ServeHTTP(w, r)
 		})
 	}
-
 }
 
-func RequireAnyRole(roles ...string) func(http.Handler) http.Handler {
+// RequireAllRoles lets a request through only if the user has every role.
+// Use it after Authenticate.
+func (a *Authenticator) RequireAllRoles(roles ...string) func(http.Handler) http.Handler {
+	return a.roleCheck(func(userID int64) (bool, error) {
+		return a.roles.HasAllRoles(userID, roles)
+	})
+}
 
-	return func(next http.Handler) http.Handler {
-
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-
-			userIdStr, _ := requestctx.UserID(r.Context())
-			userId, err := strconv.ParseInt(userIdStr, 10, 64)
-			if err != nil {
-				http.Error(w, "Invalid user ID", http.StatusUnauthorized)
-				return
-			}
-
-			dbConn, dbErr := dbConfig.SetupDB()
-			if dbErr != nil {
-				http.Error(w, "Database connection error: "+dbErr.Error(), http.StatusInternalServerError)
-				return
-			}
-
-			urr := repo.NewUserRoleRepository(dbConn)
-
-			hasAnyRole, hasAnyRolesErr := urr.HasAnyRole(userId, roles)
-			fmt.Println("userid", userId, "roles", roles, "hasAnyRole", hasAnyRole)
-			if hasAnyRolesErr != nil {
-				http.Error(w, "Error checking user roles: "+hasAnyRolesErr.Error(), http.StatusInternalServerError)
-				return
-			}
-
-			if !hasAnyRole {
-				http.Error(w, "Forbidden: You do not have the required roles", http.StatusForbidden)
-				return
-			}
-
-			fmt.Println("User has all required roles:", roles)
-
-			next.ServeHTTP(w, r)
-		})
-	}
+// RequireAnyRole lets a request through if the user has at least one role.
+// Use it after Authenticate.
+func (a *Authenticator) RequireAnyRole(roles ...string) func(http.Handler) http.Handler {
+	return a.roleCheck(func(userID int64) (bool, error) {
+		return a.roles.HasAnyRole(userID, roles)
+	})
 }
