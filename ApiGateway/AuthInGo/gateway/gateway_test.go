@@ -1,0 +1,263 @@
+package gateway
+
+import (
+	"AuthInGo/middlewares"
+	"AuthInGo/token"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+const (
+	plainUserID = 1
+	adminUserID = 2
+)
+
+// rolesByUser gives user 1 the "user" role and user 2 "user" and "admin".
+type rolesByUser struct{}
+
+func (rolesByUser) roles(id int64) []string {
+	if id == adminUserID {
+		return []string{"user", "admin"}
+	}
+	return []string{"user"}
+}
+
+func (r rolesByUser) HasAnyRole(id int64, want []string) (bool, error) {
+	for _, role := range want {
+		if slices.Contains(r.roles(id), role) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (r rolesByUser) HasAllRoles(id int64, want []string) (bool, error) {
+	for _, role := range want {
+		if !slices.Contains(r.roles(id), role) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// backend records every request that reaches it.
+type backend struct {
+	mu   sync.Mutex
+	hits []*http.Request
+}
+
+func (b *backend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	b.mu.Lock()
+	b.hits = append(b.hits, r.Clone(r.Context()))
+	b.mu.Unlock()
+	w.WriteHeader(http.StatusTeapot) // distinctive, so tests know the backend answered
+}
+
+func (b *backend) count() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.hits)
+}
+
+func (b *backend) last() *http.Request {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.hits[len(b.hits)-1]
+}
+
+type fixture struct {
+	gateway    http.Handler
+	hotel      *backend
+	userToken  string
+	adminToken string
+}
+
+// newFixture points the real hotel route list at a fake backend.
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	tokens, err := token.NewManager(strings.Repeat("k", token.MinSecretLength), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	userToken, err := tokens.Issue(plainUserID, "user@example.com")
+	if err != nil {
+		t.Fatalf("issue user token: %v", err)
+	}
+	adminToken, err := tokens.Issue(adminUserID, "admin@example.com")
+	if err != nil {
+		t.Fatalf("issue admin token: %v", err)
+	}
+
+	hotel := &backend{}
+	server := httptest.NewServer(hotel)
+	t.Cleanup(server.Close)
+
+	services := DefaultServices()
+	if services[0].Prefix != "/hotelService" {
+		t.Fatalf("expected hotel service first, got %s", services[0].Prefix)
+	}
+	services[0].Target = server.URL
+
+	auth := middlewares.NewAuthenticator(tokens, rolesByUser{})
+	return &fixture{
+		gateway:    NewGatewayRouter(auth, services),
+		hotel:      hotel,
+		userToken:  userToken,
+		adminToken: adminToken,
+	}
+}
+
+func (f *fixture) send(method, target, bearer string) int {
+	req := httptest.NewRequest(method, target, nil)
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	rec := httptest.NewRecorder()
+	f.gateway.ServeHTTP(rec, req)
+	return rec.Code
+}
+
+func TestAllowedRouteIsForwardedWithPrefixStripped(t *testing.T) {
+	f := newFixture(t)
+
+	code := f.send(http.MethodGet, "/hotelService/api/v1/hotels/search?city=goa", f.userToken)
+
+	if code != http.StatusTeapot {
+		t.Fatalf("status = %d, want the backend's 418", code)
+	}
+	got := f.hotel.last()
+	if got.Method != http.MethodGet || got.URL.Path != "/api/v1/hotels/search" || got.URL.RawQuery != "city=goa" {
+		t.Fatalf("backend got %s %s?%s", got.Method, got.URL.Path, got.URL.RawQuery)
+	}
+	if id := got.Header.Get("X-User-ID"); id != "1" {
+		t.Fatalf("X-User-ID = %q, want 1", id)
+	}
+}
+
+func TestInternalRoutesAreNotExposed(t *testing.T) {
+	f := newFixture(t)
+	internal := []struct{ method, path string }{
+		{http.MethodPost, "/api/v1/rooms/release"},
+		{http.MethodPut, "/api/v1/rooms/update-booking-ids"},
+		{http.MethodPost, "/api/v1/room-scheduler/start"},
+		{http.MethodGet, "/api/v1/ping"},
+		{http.MethodGet, "/api/v1/ping/health"},
+		{http.MethodGet, "/api/v1/not-a-route"},
+	}
+	for _, rt := range internal {
+		// Even an admin cannot reach them: they are not on the list at all.
+		if code := f.send(rt.method, "/hotelService"+rt.path, f.adminToken); code != http.StatusNotFound {
+			t.Errorf("%s %s as admin: status %d, want 404", rt.method, rt.path, code)
+		}
+	}
+	if n := f.hotel.count(); n != 0 {
+		t.Fatalf("backend was called %d times, want 0", n)
+	}
+}
+
+func TestWrongMethodOnListedPathIsNotFound(t *testing.T) {
+	f := newFixture(t)
+	// GET /hotels/search is listed, DELETE is not.
+	if code := f.send(http.MethodDelete, "/hotelService/api/v1/hotels/search", f.adminToken); code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", code)
+	}
+	if f.hotel.count() != 0 {
+		t.Fatal("backend should not be called")
+	}
+}
+
+func TestAdminRoutes(t *testing.T) {
+	adminRoutes := []struct{ method, path string }{
+		{http.MethodPost, "/api/v1/hotels"},
+		{http.MethodPut, "/api/v1/hotels/updateById/7"},
+		{http.MethodDelete, "/api/v1/hotels/deleteById/7"},
+		{http.MethodPost, "/api/v1/room-generation"},
+	}
+	for _, rt := range adminRoutes {
+		t.Run(rt.method+" "+rt.path, func(t *testing.T) {
+			f := newFixture(t)
+			if code := f.send(rt.method, "/hotelService"+rt.path, f.userToken); code != http.StatusForbidden {
+				t.Fatalf("as user: status %d, want 403", code)
+			}
+			if f.hotel.count() != 0 {
+				t.Fatal("backend was called for a forbidden request")
+			}
+			if code := f.send(rt.method, "/hotelService"+rt.path, f.adminToken); code != http.StatusTeapot {
+				t.Fatalf("as admin: status %d, want the backend's 418", code)
+			}
+		})
+	}
+}
+
+func TestTrailingSlashMatchesTheSameRoute(t *testing.T) {
+	f := newFixture(t)
+
+	if code := f.send(http.MethodGet, "/hotelService/api/v1/hotels/search/?city=goa", f.userToken); code != http.StatusTeapot {
+		t.Fatalf("GET search/ as user: status %d, want the backend's 418", code)
+	}
+	// The service gets the slashless path: not every backend accepts both.
+	if got := f.hotel.last(); got.URL.Path != "/api/v1/hotels/search" || got.URL.RawQuery != "city=goa" {
+		t.Fatalf("backend got %s?%s, want /api/v1/hotels/search?city=goa", got.URL.Path, got.URL.RawQuery)
+	}
+	// The slash form keeps the route's roles.
+	if code := f.send(http.MethodPost, "/hotelService/api/v1/hotels/", f.userToken); code != http.StatusForbidden {
+		t.Fatalf("POST hotels/ as user: status %d, want 403", code)
+	}
+	if code := f.send(http.MethodPost, "/hotelService/api/v1/hotels/", f.adminToken); code != http.StatusTeapot {
+		t.Fatalf("POST hotels/ as admin: status %d, want the backend's 418", code)
+	}
+	if got := f.hotel.last().URL.Path; got != "/api/v1/hotels" {
+		t.Fatalf("backend got %s, want /api/v1/hotels", got)
+	}
+	// An internal route stays hidden with a slash too.
+	if code := f.send(http.MethodPost, "/hotelService/api/v1/rooms/release/", f.adminToken); code != http.StatusNotFound {
+		t.Fatalf("POST rooms/release/ as admin: status %d, want 404", code)
+	}
+	if n := f.hotel.count(); n != 2 {
+		t.Fatalf("backend was called %d times, want 2", n)
+	}
+}
+
+func TestListedRouteNeedsAToken(t *testing.T) {
+	f := newFixture(t)
+	if code := f.send(http.MethodGet, "/hotelService/api/v1/hotels/allhotel", ""); code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", code)
+	}
+}
+
+func TestAmbiguousPathsAreRejected(t *testing.T) {
+	f := newFixture(t)
+	paths := []string{
+		// {id} would match "..", and a backend that cleans paths would land on /rooms/release.
+		"/hotelService/api/v1/hotels/id/../../rooms/release",
+		"/hotelService/api/v1/hotels/id/..",
+		"/hotelService/api/v1/./rooms/release",
+		"/hotelService//api/v1/rooms/release",
+		"/hotelService/api/v1/hotels/id/..%2F..%2Frooms%2Frelease",
+		"/hotelService/api/v1/hotels/id/%2e%2e",
+		"/hotelService/api/v1/hotels/id/..%5C..%5Crooms",
+	}
+	for _, p := range paths {
+		if code := f.send(http.MethodGet, p, f.adminToken); code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", p, code)
+		}
+	}
+	if n := f.hotel.count(); n != 0 {
+		t.Fatalf("backend was called %d times for ambiguous paths, want 0", n)
+	}
+}
+
+func TestEveryRouteHasRoles(t *testing.T) {
+	for _, svc := range DefaultServices() {
+		for _, rt := range svc.Routes {
+			if len(rt.Roles) == 0 {
+				t.Errorf("%s %s%s has no roles; every forwarded route must require some", rt.Method, svc.Prefix, rt.Pattern)
+			}
+		}
+	}
+}

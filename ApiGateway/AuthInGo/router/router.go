@@ -32,7 +32,7 @@ func SetUpRouter(auth *middlewares.Authenticator, UserRouter Router, RoleRouter 
 	RolePermissionRouter.Register(chiRouter)
 	UserRoleRouter.Register(chiRouter)
 
-	chiRouter.Mount("/", gateway.NewGatewayRouter(auth))
+	chiRouter.Mount("/", gateway.NewGatewayRouter(auth, gateway.DefaultServices()))
 
 	return chiRouter
 }

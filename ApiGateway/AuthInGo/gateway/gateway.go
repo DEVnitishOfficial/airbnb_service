@@ -1,33 +1,151 @@
+// Package gateway forwards public API calls to the backend services.
+//
+// Only routes listed here are forwarded; everything else under a service
+// prefix gets 404. Internal endpoints that services call on each other
+// (releasing rooms, linking bookings to rooms, setting a hotel's rating,
+// starting the scheduler) are deliberately absent: services call them
+// directly on the private network, never through the public gateway.
 package gateway
 
 import (
 	"AuthInGo/middlewares"
 	"AuthInGo/utils"
 	"net/http"
+	"path"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 )
 
-func NewGatewayRouter(auth *middlewares.Authenticator) http.Handler {
+// Route is one endpoint the gateway forwards. Pattern is the service's own
+// path (after the prefix is stripped), in chi syntax.
+type Route struct {
+	Method  string
+	Pattern string
+	Roles   []string // the caller needs at least one
+}
+
+// Service is a backend reachable through the gateway under Prefix.
+type Service struct {
+	Prefix string
+	Target string
+	Routes []Route
+}
+
+var (
+	anyUser   = []string{"user", "admin"}
+	adminOnly = []string{"admin"}
+)
+
+// DefaultServices is the public API surface of the backend services.
+func DefaultServices() []Service {
+	return []Service{
+		{
+			Prefix: "/hotelService",
+			Target: "http://localhost:3001",
+			Routes: []Route{
+				{http.MethodGet, "/api/v1/hotels/allhotel", anyUser},
+				{http.MethodGet, "/api/v1/hotels/search", anyUser},
+				{http.MethodGet, "/api/v1/hotels/id/{id}", anyUser},
+				{http.MethodPost, "/api/v1/rooms/available", anyUser},
+				{http.MethodPost, "/api/v1/hotels", adminOnly},
+				{http.MethodPut, "/api/v1/hotels/updateById/{id}", adminOnly},
+				{http.MethodDelete, "/api/v1/hotels/deleteById/{id}", adminOnly},
+				{http.MethodPost, "/api/v1/room-generation", adminOnly},
+			},
+		},
+		{
+			Prefix: "/bookingService",
+			Target: "http://localhost:3005",
+			Routes: []Route{
+				{http.MethodPost, "/api/v1/booking", anyUser},
+				{http.MethodPost, "/api/v1/booking/confirm/{idempotencyKey}", anyUser},
+			},
+		},
+		{
+			Prefix: "/reviewService",
+			Target: "http://localhost:8081",
+			Routes: []Route{
+				{http.MethodGet, "/reviews", anyUser},
+				{http.MethodGet, "/reviews/user", anyUser},
+				{http.MethodGet, "/reviews/hotel", anyUser},
+				{http.MethodGet, "/reviews/booking", anyUser},
+				{http.MethodGet, "/reviews/{id}", anyUser},
+				{http.MethodPost, "/reviews", anyUser},
+				{http.MethodPut, "/reviews/{id}", anyUser},
+				{http.MethodDelete, "/reviews/{id}", anyUser},
+			},
+		},
+	}
+}
+
+// NewGatewayRouter forwards each listed route to its service after checking
+// the token and roles. Unlisted paths and methods get 404.
+func NewGatewayRouter(auth *middlewares.Authenticator, services []Service) http.Handler {
 	r := chi.NewRouter()
-
-	// Forward requests to HotelService
-	r.With(auth.Authenticate, auth.RequireAnyRole("user", "admin")).HandleFunc("/hotelService/*", utils.ProxyToService(
-		"http://localhost:3001", // Target service
-		"/hotelService",         // Prefix to strip
-	))
-
-	// Forward requests to BookingService
-	r.With(auth.Authenticate, auth.RequireAnyRole("user", "admin")).HandleFunc("/bookingService/*", utils.ProxyToService(
-		"http://localhost:3005",
-		"/bookingService",
-	))
-
-	// Forward requests to ReviewService
-	r.With(auth.Authenticate, auth.RequireAnyRole("user", "admin")).HandleFunc("/reviewService/*", utils.ProxyToService(
-		"http://localhost:8081",
-		"/reviewService",
-	))
-
+	for _, svc := range services {
+		proxy := utils.ProxyToService(svc.Target, svc.Prefix)
+		r.Route(svc.Prefix, func(sr chi.Router) {
+			// The path is validated first, then one trailing slash is dropped:
+			// "/hotels/" reaches the same route (and the same role check) as
+			// "/hotels", and the service receives "/hotels".
+			sr.Use(rejectAmbiguousPaths, stripTrailingSlash)
+			sr.NotFound(notFound)
+			sr.MethodNotAllowed(notFound)
+			for _, rt := range svc.Routes {
+				sr.With(auth.Authenticate, auth.RequireAnyRole(rt.Roles...)).Method(rt.Method, rt.Pattern, proxy)
+			}
+		})
+	}
 	return r
+}
+
+// notFound answers every unlisted route the same way, so callers cannot tell
+// an internal endpoint from one that does not exist.
+func notFound(w http.ResponseWriter, _ *http.Request) {
+	http.Error(w, "Not found", http.StatusNotFound)
+}
+
+// rejectAmbiguousPaths refuses paths that a backend might resolve to a
+// different route than the one the gateway checked, such as
+// /hotels/id/../../rooms/release or an encoded slash (%2F).
+func rejectAmbiguousPaths(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		raw := strings.ToLower(r.URL.RawPath)
+		cleaned := path.Clean(p)
+		if strings.HasSuffix(p, "/") && cleaned != "/" {
+			cleaned += "/"
+		}
+		// The decoded path is checked for "\" because some servers treat it
+		// as "/", and %5C does not always leave a trace in RawPath.
+		if cleaned != p || strings.ContainsRune(p, '\\') ||
+			strings.Contains(raw, "%2f") || strings.Contains(raw, "%2e") {
+			http.Error(w, "Bad request path", http.StatusBadRequest)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// stripTrailingSlash drops one trailing slash from the path used for route
+// matching and from the URL that is forwarded, so both agree. The services
+// differ here: Express accepts "/booking/", but chi in ReviewService does not.
+func stripTrailingSlash(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.URL.Path) <= 1 || !strings.HasSuffix(r.URL.Path, "/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		u := *r.URL
+		u.Path = strings.TrimSuffix(u.Path, "/")
+		u.RawPath = strings.TrimSuffix(u.RawPath, "/")
+		r2 := new(http.Request)
+		*r2 = *r
+		r2.URL = &u
+		if rctx := chi.RouteContext(r.Context()); rctx != nil && len(rctx.RoutePath) > 1 {
+			rctx.RoutePath = strings.TrimSuffix(rctx.RoutePath, "/")
+		}
+		next.ServeHTTP(w, r2)
+	})
 }
