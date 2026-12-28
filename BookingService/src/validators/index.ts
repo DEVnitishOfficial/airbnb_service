@@ -2,35 +2,36 @@ import { NextFunction, Request, Response } from "express";
 import { ZodType } from "zod";
 import logger from "../config/logger.config";
 
-export const validateRequestBody = (schema: ZodType) => {
-  return async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      logger.info("validation the request body log-first");
-      await schema.parseAsync(req.body);
-      logger.info("request body is validated succcessfully log-second");
-    } catch (error) {
-      logger.error("request body is invalid");
+export type ValidationIssue = { path: string; message: string };
+
+type RequestPart = "body" | "query";
+
+// Our own error shape, so API clients don't depend on the validation library's internal error format
+const toValidationIssues = (
+  issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; message: string }>,
+): ValidationIssue[] =>
+  issues.map((issue) => ({ path: issue.path.map(String).join("."), message: issue.message }));
+
+const validate =
+  (part: RequestPart, schema: ZodType) =>
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const result = await schema.safeParseAsync(req[part]);
+
+    if (!result.success) {
+      const issues = toValidationIssues(result.error.issues);
+      // Log field paths and messages only, never the submitted values (they can contain passwords)
+      logger.warn(`request ${part} failed validation`, { issues });
       res.status(400).json({
         success: false,
-        message: "invalid schema",
-        error: error,
+        message: `Invalid request ${part}`,
+        error: { issues },
       });
+      return; // the request stops here: the route handler must not run
     }
+
     next();
   };
-};
 
-export const validateQueryParams = (schema: ZodType) => {
-  return async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      await schema.parseAsync(req.query);
-      console.log("Query params is validated succcessfully");
-    } catch (error) {
-      res.status(400).json({
-        success: false,
-        message: "invalid schema",
-        error: error,
-      });
-    }
-  };
-};
+export const validateRequestBody = (schema: ZodType) => validate("body", schema);
+
+export const validateQueryParams = (schema: ZodType) => validate("query", schema);
