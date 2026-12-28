@@ -13,7 +13,8 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --ignore-path ../.gitignore --ignore-path ../.prettierignore --write .",
     "format:check": "prettier --ignore-path ../.gitignore --ignore-path ../.prettierignore --check .",
-    "reindex": "ts-node src/scripts/reindex-hotels.ts"
+    "reindex": "ts-node src/scripts/reindex-hotels.ts",
+    "test": "vitest run --dir src"
   },
   "repository": {
     "type": "git",
@@ -32,14 +33,17 @@
     "@types/express": "^5.0.1",
     "@types/node": "^22.14.1",
     "@types/sequelize": "^4.28.20",
+    "@types/supertest": "^7.2.1",
     "eslint": "9.39.5",
     "globals": "17.15.1",
     "nodemon": "^3.1.9",
     "prettier": "3.10.3",
     "sequelize-cli": "^6.6.2",
+    "supertest": "^7.3.2",
     "ts-node": "^10.9.2",
     "typescript": "^5.8.3",
-    "typescript-eslint": "8.77.0"
+    "typescript-eslint": "8.77.0",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@elastic/elasticsearch": "^9.1.1",
