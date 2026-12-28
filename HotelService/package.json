@@ -14,7 +14,7 @@
     "format": "prettier --ignore-path ../.gitignore --ignore-path ../.prettierignore --write .",
     "format:check": "prettier --ignore-path ../.gitignore --ignore-path ../.prettierignore --check .",
     "reindex": "ts-node src/scripts/reindex-hotels.ts",
-    "test": "vitest run"
+    "test": "vitest run --dir src"
   },
   "repository": {
     "type": "git",

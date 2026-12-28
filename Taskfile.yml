@@ -28,12 +28,14 @@ tasks:
       - npm run --prefix BookingService prisma:generate
 
   check:
+    # Runs the exact per-service tasks CI runs, so a local pass means a CI pass
     desc: Run every CI check for all services
     cmds:
-      - task: fmt:check
-      - task: lint
-      - task: build
-      - task: test
+      - task: check:hotel
+      - task: check:booking
+      - task: check:notification
+      - task: check:gateway
+      - task: check:review
 
   fmt:
     desc: Format all code (Prettier + gofmt)
