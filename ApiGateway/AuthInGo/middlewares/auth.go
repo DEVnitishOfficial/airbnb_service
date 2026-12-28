@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/go-chi/chi/v5"
 )
 
 // TokenParser verifies an access token and returns its claims.
@@ -107,4 +109,49 @@ func (a *Authenticator) RequireAnyRole(roles ...string) func(http.Handler) http.
 	return a.roleCheck(func(userID int64) (bool, error) {
 		return a.roles.HasAnyRole(userID, roles)
 	})
+}
+
+// TargetID reads the id of the user a request is about, such as a query or
+// URL parameter. It returns "" when the request names no user.
+type TargetID func(r *http.Request) string
+
+// QueryParam reads the target user id from a query parameter (?id=7).
+func QueryParam(name string) TargetID {
+	return func(r *http.Request) string { return r.URL.Query().Get(name) }
+}
+
+// URLParam reads the target user id from a chi route parameter (/users/{id}).
+func URLParam(name string) TargetID {
+	return func(r *http.Request) string { return chi.URLParam(r, name) }
+}
+
+// RequireSelfOrAnyRole lets users act on their own record, and requires one
+// of roles to act on anyone else's. Use it after Authenticate.
+func (a *Authenticator) RequireSelfOrAnyRole(target TargetID, roles ...string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		roleGate := a.RequireAnyRole(roles...)(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			self, ok := requestctx.UserID(r.Context())
+			if !ok {
+				http.Error(w, "Authentication required", http.StatusUnauthorized)
+				return
+			}
+			if isSameUser(self, target(r)) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			roleGate.ServeHTTP(w, r)
+		})
+	}
+}
+
+// isSameUser compares ids as numbers, so "007" and "7" match and anything
+// that is not a positive integer never matches.
+func isSameUser(self, target string) bool {
+	selfID, err := strconv.ParseInt(self, 10, 64)
+	if err != nil || selfID <= 0 {
+		return false
+	}
+	targetID, err := strconv.ParseInt(target, 10, 64)
+	return err == nil && targetID == selfID
 }

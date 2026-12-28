@@ -77,7 +77,7 @@ func (app *Application) Run() error {
 
 	uRouter := router.NewUserRouter(*uc, auth)
 	rRouter := router.NewRoleRouter(*rc, auth)
-	pRouter := router.NewPermissionRouter(*pc)
+	pRouter := router.NewPermissionRouter(*pc, auth)
 	rpRouter := router.NewRolePermissionRouter(*rpc, auth)
 	urRouter := router.NewUserRoleRouter(*urc, auth)
 
