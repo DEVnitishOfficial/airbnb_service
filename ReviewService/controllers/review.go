@@ -2,8 +2,10 @@ package controllers
 
 import (
 	"ReviewService/dto"
+	"ReviewService/requestctx"
 	"ReviewService/services"
 	"ReviewService/utils"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -43,7 +45,14 @@ func (rc *ReviewController) GetReviewById(w http.ResponseWriter, r *http.Request
 }
 
 func (rc *ReviewController) CreateReview(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestctx.UserID(r.Context())
+	if !ok {
+		utils.WriteJsonErrorResponse(w, http.StatusUnauthorized, "Unauthorized", errors.New("missing user identity"))
+		return
+	}
 	payload := r.Context().Value("payload").(dto.CreateReviewRequestDTO)
+	// The author is whoever the gateway authenticated, whatever the body says.
+	payload.UserId = userID
 
 	fmt.Println("Payload received:", payload)
 
@@ -67,14 +76,20 @@ func (rc *ReviewController) UpdateReview(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	userID, ok := requestctx.UserID(r.Context())
+	if !ok {
+		utils.WriteJsonErrorResponse(w, http.StatusUnauthorized, "Unauthorized", errors.New("missing user identity"))
+		return
+	}
+
 	payload := r.Context().Value("payload").(dto.UpdateReviewRequestDTO)
 
 	fmt.Println("Payload received:", payload)
 
-	review, err := rc.ReviewService.UpdateReview(reviewId, &payload)
+	review, err := rc.ReviewService.UpdateReview(reviewId, userID, &payload)
 
 	if err != nil {
-		utils.WriteJsonErrorResponse(w, http.StatusInternalServerError, "Failed to update review", err)
+		writeOwnedReviewError(w, "Failed to update review", err)
 		return
 	}
 
@@ -91,10 +106,16 @@ func (rc *ReviewController) DeleteReview(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	err := rc.ReviewService.DeleteReview(reviewId)
+	userID, ok := requestctx.UserID(r.Context())
+	if !ok {
+		utils.WriteJsonErrorResponse(w, http.StatusUnauthorized, "Unauthorized", errors.New("missing user identity"))
+		return
+	}
+
+	err := rc.ReviewService.DeleteReview(reviewId, userID)
 
 	if err != nil {
-		utils.WriteJsonErrorResponse(w, http.StatusInternalServerError, "Failed to delete review", err)
+		writeOwnedReviewError(w, "Failed to delete review", err)
 		return
 	}
 
@@ -173,4 +194,20 @@ func (rc *ReviewController) GetReviewsByBookingId(w http.ResponseWriter, r *http
 
 	utils.WriteJsonSuccessResponse(w, http.StatusOK, "Reviews fetched successfully", reviews)
 	fmt.Println("Reviews fetched successfully for booking ID:", bookingId, "count:", len(reviews))
+}
+
+// writeOwnedReviewError maps the errors of an edit or delete to a status code.
+func writeOwnedReviewError(w http.ResponseWriter, message string, err error) {
+	switch {
+	case errors.Is(err, services.ErrInvalidReviewID):
+		utils.WriteJsonErrorResponse(w, http.StatusBadRequest, message, err)
+	case errors.Is(err, services.ErrReviewNotFound):
+		utils.WriteJsonErrorResponse(w, http.StatusNotFound, message, err)
+	case errors.Is(err, services.ErrNotReviewOwner):
+		utils.WriteJsonErrorResponse(w, http.StatusForbidden, message, err)
+	default:
+		// Database details stay in the logs, not in the response.
+		fmt.Println(message+":", err)
+		utils.WriteJsonErrorResponse(w, http.StatusInternalServerError, message, errors.New("internal error"))
+	}
 }

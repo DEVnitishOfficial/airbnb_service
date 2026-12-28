@@ -1,7 +1,8 @@
 package dto
 
 type CreateReviewRequestDTO struct {
-	UserId    int64  `json:"user_id" validate:"required"`
+	// UserId comes from the gateway's X-User-ID header, never from the body.
+	UserId    int64  `json:"-"`
 	BookingId int64  `json:"booking_id" validate:"required"`
 	HotelId   int64  `json:"hotel_id" validate:"required"`
 	Comment   string `json:"comment" validate:"required,min=1,max=1000"`

@@ -1,8 +1,7 @@
 import { z } from "zod";
 
 export const bookingSchema = z.object({
-  // Define the schema for hotel creation
-  userId: z.number({ message: "userId required" }),
+  // No userId: the booking's owner comes from the gateway's X-User-ID header
   hotelId: z.number({ message: "hotelId required" }),
   totalGuests: z
     .number({ message: "totalGuests required" })
