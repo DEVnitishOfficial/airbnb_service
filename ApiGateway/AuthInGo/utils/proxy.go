@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"AuthInGo/requestctx"
 	"fmt"
 	"net/http"
 	"net/http/httputil"
@@ -35,7 +36,7 @@ func ProxyToService(targetBaseUrl string, pathPrefix string) http.HandlerFunc {
 
 		r.Host = target.Host
 
-		if userId, ok := r.Context().Value("userID").(string); ok {
+		if userId, ok := requestctx.UserID(r.Context()); ok {
 			r.Header.Set("X-User-ID", userId)
 		}
 

@@ -3,6 +3,7 @@ package main
 import (
 	"AuthInGo/app"
 	config "AuthInGo/config/env"
+	"log"
 )
 
 func main() {
@@ -15,5 +16,9 @@ func main() {
 	// created an object of Application struct
 	app := app.NewApplication(cfg)
 
-	app.Run()
+	// Exit non-zero on a startup error (bad config, no database) so the
+	// failure is visible to the shell, Docker or the process manager.
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
 }

@@ -9,21 +9,23 @@ import (
 
 type userRoleRouter struct {
 	UserRoleController controllers.UserRoleController
+	auth               *middlewares.Authenticator
 }
 
-func NewUserRoleRouter(_userRoleController controllers.UserRoleController) Router {
+func NewUserRoleRouter(_userRoleController controllers.UserRoleController, auth *middlewares.Authenticator) Router {
 	return &userRoleRouter{
 		UserRoleController: _userRoleController,
+		auth:               auth,
 	}
 }
 
 func (urr *userRoleRouter) Register(r chi.Router) {
-	r.With(middlewares.JWTAuthMiddleware, middlewares.RequireAnyRole("admin", "user")).Get("/userrole/getbyuserid/{id}", urr.UserRoleController.GetUserRolesController)
-	r.With(middlewares.JWTAuthMiddleware, middlewares.RequireAllRoles("admin")).Get("/userrole/getallusersandtheirroles", urr.UserRoleController.GetAllUserAndTheirRolesController)
-	r.With(middlewares.JWTAuthMiddleware, middlewares.RequireAllRoles("admin")).Post("/userrole/{userId}/assignrole/{roleId}", urr.UserRoleController.AssignRoleToUserController)
-	r.With(middlewares.JWTAuthMiddleware, middlewares.RequireAllRoles("admin")).Post("/userrole/{userId}/removerole/{roleId}", urr.UserRoleController.RemoveRoleFromUserController)
-	r.With(middlewares.JWTAuthMiddleware, middlewares.RequireAnyRole("admin", "user")).Get("/userrole/{userId}/hasrole/{roleName}", urr.UserRoleController.HasRoleController)
-	r.With(middlewares.JWTAuthMiddleware, middlewares.RequireAnyRole("admin", "user")).Get("/userrole/{userId}/hasallroles", urr.UserRoleController.HasAllRolesController)
-	r.With(middlewares.JWTAuthMiddleware, middlewares.RequireAnyRole("admin", "user")).Get("/userrole/{userId}/hasanyrole", urr.UserRoleController.HasAnyRoleController)
+	r.With(urr.auth.Authenticate, middlewares.RequireAnyRole("admin", "user")).Get("/userrole/getbyuserid/{id}", urr.UserRoleController.GetUserRolesController)
+	r.With(urr.auth.Authenticate, middlewares.RequireAllRoles("admin")).Get("/userrole/getallusersandtheirroles", urr.UserRoleController.GetAllUserAndTheirRolesController)
+	r.With(urr.auth.Authenticate, middlewares.RequireAllRoles("admin")).Post("/userrole/{userId}/assignrole/{roleId}", urr.UserRoleController.AssignRoleToUserController)
+	r.With(urr.auth.Authenticate, middlewares.RequireAllRoles("admin")).Post("/userrole/{userId}/removerole/{roleId}", urr.UserRoleController.RemoveRoleFromUserController)
+	r.With(urr.auth.Authenticate, middlewares.RequireAnyRole("admin", "user")).Get("/userrole/{userId}/hasrole/{roleName}", urr.UserRoleController.HasRoleController)
+	r.With(urr.auth.Authenticate, middlewares.RequireAnyRole("admin", "user")).Get("/userrole/{userId}/hasallroles", urr.UserRoleController.HasAllRolesController)
+	r.With(urr.auth.Authenticate, middlewares.RequireAnyRole("admin", "user")).Get("/userrole/{userId}/hasanyrole", urr.UserRoleController.HasAnyRoleController)
 
 }
