@@ -27,7 +27,8 @@ vi.mock("../config", () => ({ serverConfig: { LOCK_TTL: 1000 } }));
 vi.mock("axios", () => ({ default: { post: vi.fn() } }));
 
 import axios from "axios";
-import { getAvailableRooms } from "../api/hotel.api";
+import { getAvailableRooms, updateBookingIdToRoom } from "../api/hotel.api";
+import { redlock } from "../config/redis.config";
 import {
   checkBookingCreatorAndCurrentUserIsSame,
   confirmBooking,
@@ -102,29 +103,71 @@ describe("confirmBookingService", () => {
 });
 
 describe("createBookingService", () => {
+  const input = {
+    userId: 7,
+    hotelId: 4,
+    totalGuests: 2,
+    roomCategoryId: 3,
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
+    // HotelService's inclusive range also returns the check-out day (room 3)
     vi.mocked(getAvailableRooms).mockResolvedValue({
       data: [
         { id: 1, roomCategoryId: 3, dateOfAvailability: "2027-01-10", price: "2500.00" },
-        { id: 2, roomCategoryId: 3, dateOfAvailability: "2027-01-11", price: "3000.00" },
+        { id: 2, roomCategoryId: 3, dateOfAvailability: "2027-01-11", price: "3000.50" },
         { id: 3, roomCategoryId: 3, dateOfAvailability: "2027-01-12", price: "3000.00" },
       ],
     });
   });
 
-  it("stores the amount computed from room prices", async () => {
+  it("prices and reserves only the nights of the stay, in minor units", async () => {
     await createBookingService({
-      userId: 7,
-      hotelId: 4,
-      totalGuests: 2,
+      ...input,
       checkInDate: "2027-01-10" as unknown as Date,
       checkOutDate: "2027-01-12" as unknown as Date,
-      roomCategoryId: 3,
     });
 
     expect(createBooking).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 7, bookingAmount: 5500 }),
+      expect.objectContaining({ userId: 7, bookingAmount: 550050 }),
     );
+    expect(updateBookingIdToRoom).toHaveBeenCalledWith(11, [1, 2]);
+    expect(redlock.acquire).toHaveBeenCalledWith(["booking:1,2"], 1000);
+  });
+
+  it("uses the same normalized dates for availability, pricing and the stored booking", async () => {
+    await createBookingService({
+      ...input,
+      checkInDate: "2027-01-10T12:00:00Z" as unknown as Date,
+      checkOutDate: "2027-01-12T12:00:00Z" as unknown as Date,
+    });
+
+    const midnightIn = new Date("2027-01-10T00:00:00.000Z");
+    const midnightOut = new Date("2027-01-12T00:00:00.000Z");
+    expect(getAvailableRooms).toHaveBeenCalledWith(3, midnightIn, midnightOut);
+    expect(createBooking).toHaveBeenCalledWith(
+      expect.objectContaining({
+        checkInDate: midnightIn,
+        checkOutDate: midnightOut,
+        bookingAmount: 550050,
+      }),
+    );
+  });
+
+  it("rejects a stay with a missing night before locking or writing anything", async () => {
+    vi.mocked(getAvailableRooms).mockResolvedValue({
+      data: [{ id: 1, roomCategoryId: 3, dateOfAvailability: "2027-01-10", price: "2500.00" }],
+    });
+
+    await expect(
+      createBookingService({
+        ...input,
+        checkInDate: "2027-01-10" as unknown as Date,
+        checkOutDate: "2027-01-12" as unknown as Date,
+      }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(redlock.acquire).not.toHaveBeenCalled();
+    expect(createBooking).not.toHaveBeenCalled();
   });
 });

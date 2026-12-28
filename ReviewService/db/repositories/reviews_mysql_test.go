@@ -41,13 +41,22 @@ func newTestDB(t *testing.T) *sql.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = admin.Close() })
+	t.Cleanup(func() {
+		if err := admin.Close(); err != nil {
+			t.Errorf("close admin connection: %v", err)
+		}
+	})
 
 	name := fmt.Sprintf("review_test_%d", time.Now().UnixNano())
 	if _, err := admin.Exec("CREATE DATABASE " + name); err != nil {
 		t.Fatalf("create database: %v", err)
 	}
-	t.Cleanup(func() { _, _ = admin.Exec("DROP DATABASE " + name) })
+	// Cleanups run last-in first-out: this drop runs before the admin pool closes.
+	t.Cleanup(func() {
+		if _, err := admin.Exec("DROP DATABASE " + name); err != nil {
+			t.Errorf("drop test database %s (drop it by hand): %v", name, err)
+		}
+	})
 
 	cfg, err := mysql.ParseDSN(dsn)
 	if err != nil {
@@ -59,7 +68,11 @@ func newTestDB(t *testing.T) *sql.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = db.Close() })
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close test database %s: %v", name, err)
+		}
+	})
 
 	if _, err := db.Exec(upMigration(t)); err != nil {
 		t.Fatalf("apply migration: %v", err)

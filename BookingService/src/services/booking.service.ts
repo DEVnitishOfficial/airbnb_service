@@ -15,7 +15,11 @@ import {
   NotFoundError,
 } from "../utils/errors/app.error";
 import { generateIdempotencyKey } from "../utils/helpers/generateIdempotencyKey";
-import { computeBookingAmount } from "../utils/helpers/bookingAmount";
+import {
+  computeBookingAmount,
+  normalizeStayDates,
+  selectStayRooms,
+} from "../utils/helpers/bookingAmount";
 import PrismaClient from "../prisma/client";
 import { serverConfig } from "../config";
 import { redlock } from "../config/redis.config";
@@ -25,44 +29,35 @@ import axios from "axios";
 type AvailableRoom = {
   id: number;
   roomCategoryId: number;
-  dateOfAvailability: Date;
+  dateOfAvailability: string | Date;
+  price: number | string;
 };
 
 export async function createBookingService(createBookingDTO: CreateBookingDTO) {
   const ttl = serverConfig.LOCK_TTL;
 
+  // One normalized stay, [checkIn, checkOut) in whole UTC days, used for the
+  // availability query, the rooms, the price and the stored booking alike.
+  const stay = normalizeStayDates(createBookingDTO.checkInDate, createBookingDTO.checkOutDate);
+  const { checkIn: checkInDate, checkOut: checkOutDate } = stay;
+
   const availableRooms = await getAvailableRooms(
     createBookingDTO.roomCategoryId,
-    createBookingDTO.checkInDate,
-    createBookingDTO.checkOutDate,
+    checkInDate,
+    checkOutDate,
   );
 
-  console.log("availableRooms : >>>>>>", availableRooms);
-
-  // implemented todo for locking on available room ids instead of hotelId
-  const bookingResource = `booking:${availableRooms.data.map((room: any) => room.id).join(",")}`;
-
-  const checkOutDate = new Date(createBookingDTO.checkOutDate);
-  const checkInDate = new Date(createBookingDTO.checkInDate);
-
-  const totalNights = Math.ceil(
-    (checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24),
-  );
-
-  if (
-    !availableRooms ||
-    availableRooms.data.length === 0 ||
-    availableRooms.data.length < totalNights
-  ) {
+  if (!availableRooms || !Array.isArray(availableRooms.data) || availableRooms.data.length === 0) {
     throw new NotFoundError("No rooms available for the selected category and date range");
   }
 
-  // Priced on the server from the rooms HotelService returned, never from the request
-  const bookingAmount = computeBookingAmount(
-    availableRooms.data,
-    createBookingDTO.checkInDate,
-    createBookingDTO.checkOutDate,
-  );
+  // Exactly one room per night of the stay: these are locked, priced and reserved.
+  const stayRooms = selectStayRooms<AvailableRoom>(availableRooms.data, stay);
+  const stayRoomIds = stayRooms.map((room) => room.id);
+  const bookingResource = `booking:${stayRoomIds.join(",")}`;
+
+  // Priced on the server from HotelService's room prices, never from the request
+  const bookingAmount = computeBookingAmount(stayRooms);
 
   const booking = await PrismaClient.booking.findFirst({
     where: {
@@ -91,8 +86,8 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
         hotelId: createBookingDTO.hotelId,
         bookingAmount,
         totalGuests: createBookingDTO.totalGuests,
-        checkInDate: new Date(createBookingDTO.checkInDate),
-        checkOutDate: new Date(createBookingDTO.checkOutDate),
+        checkInDate,
+        checkOutDate,
         roomCategoryId: createBookingDTO.roomCategoryId,
       });
 
@@ -105,10 +100,7 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
       await updateExpiryTimeOfCreatedBooking(booking.id, expiryTime);
 
       // call hotel service to mark the rooms as booked by adding bookingId to the rooms table
-      await updateBookingIdToRoom(
-        booking.id,
-        availableRooms.data.map((room: AvailableRoom) => room.id),
-      );
+      await updateBookingIdToRoom(booking.id, stayRoomIds);
 
       return {
         bookingId: booking.id,
