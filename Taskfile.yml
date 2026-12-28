@@ -74,8 +74,10 @@ tasks:
         cmd: cd {{.ITEM}} && go vet ./... && go build ./...
 
   test:
-    desc: Run Go tests (TS services have no test runner yet)
+    desc: Run all tests (Vitest for TS services, go test for Go services)
     cmds:
+      - for: { var: TS_SERVICES }
+        cmd: npm test --prefix {{.ITEM}}
       - for: { var: GO_SERVICES }
         cmd: cd {{.ITEM}} && go test {{.GO_TEST_FLAGS}} ./...
 
@@ -88,6 +90,7 @@ tasks:
       - npm run lint
       - npm run typecheck
       - npm run build
+      - npm test
 
   check:go:
     internal: true
