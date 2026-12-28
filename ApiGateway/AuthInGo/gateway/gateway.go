@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 )
 
 // Route is one endpoint the gateway forwards. Pattern is the service's own
@@ -86,7 +87,10 @@ func NewGatewayRouter(auth *middlewares.Authenticator, services []Service) http.
 	for _, svc := range services {
 		proxy := utils.ProxyToService(svc.Target, svc.Prefix)
 		r.Route(svc.Prefix, func(sr chi.Router) {
-			sr.Use(rejectAmbiguousPaths)
+			// The path is validated first, then one trailing slash is ignored
+			// for matching, as the Express services do: "/hotels/" reaches the
+			// same route (and the same role check) as "/hotels".
+			sr.Use(rejectAmbiguousPaths, middleware.StripSlashes)
 			sr.NotFound(notFound)
 			sr.MethodNotAllowed(notFound)
 			for _, rt := range svc.Routes {

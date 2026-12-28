@@ -84,8 +84,14 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	userToken, _ := tokens.Issue(plainUserID, "user@example.com")
-	adminToken, _ := tokens.Issue(adminUserID, "admin@example.com")
+	userToken, err := tokens.Issue(plainUserID, "user@example.com")
+	if err != nil {
+		t.Fatalf("issue user token: %v", err)
+	}
+	adminToken, err := tokens.Issue(adminUserID, "admin@example.com")
+	if err != nil {
+		t.Fatalf("issue admin token: %v", err)
+	}
 
 	hotel := &backend{}
 	server := httptest.NewServer(hotel)
@@ -188,6 +194,28 @@ func TestAdminRoutes(t *testing.T) {
 	}
 }
 
+func TestTrailingSlashMatchesTheSameRoute(t *testing.T) {
+	f := newFixture(t)
+
+	if code := f.send(http.MethodGet, "/hotelService/api/v1/hotels/search/", f.userToken); code != http.StatusTeapot {
+		t.Fatalf("GET search/ as user: status %d, want the backend's 418", code)
+	}
+	// The slash form keeps the route's roles.
+	if code := f.send(http.MethodPost, "/hotelService/api/v1/hotels/", f.userToken); code != http.StatusForbidden {
+		t.Fatalf("POST hotels/ as user: status %d, want 403", code)
+	}
+	if code := f.send(http.MethodPost, "/hotelService/api/v1/hotels/", f.adminToken); code != http.StatusTeapot {
+		t.Fatalf("POST hotels/ as admin: status %d, want the backend's 418", code)
+	}
+	// An internal route stays hidden with a slash too.
+	if code := f.send(http.MethodPost, "/hotelService/api/v1/rooms/release/", f.adminToken); code != http.StatusNotFound {
+		t.Fatalf("POST rooms/release/ as admin: status %d, want 404", code)
+	}
+	if n := f.hotel.count(); n != 2 {
+		t.Fatalf("backend was called %d times, want 2", n)
+	}
+}
+
 func TestListedRouteNeedsAToken(t *testing.T) {
 	f := newFixture(t)
 	if code := f.send(http.MethodGet, "/hotelService/api/v1/hotels/allhotel", ""); code != http.StatusUnauthorized {
@@ -208,9 +236,8 @@ func TestAmbiguousPathsAreRejected(t *testing.T) {
 		"/hotelService/api/v1/hotels/id/..%5C..%5Crooms",
 	}
 	for _, p := range paths {
-		code := f.send(http.MethodGet, p, f.adminToken)
-		if code != http.StatusBadRequest && code != http.StatusNotFound {
-			t.Errorf("%s: status %d, want 400 or 404", p, code)
+		if code := f.send(http.MethodGet, p, f.adminToken); code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", p, code)
 		}
 	}
 	if n := f.hotel.count(); n != 0 {
