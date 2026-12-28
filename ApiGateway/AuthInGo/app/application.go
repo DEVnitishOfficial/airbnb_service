@@ -45,7 +45,6 @@ func (app *Application) Run() error {
 	if err != nil {
 		return fmt.Errorf("token config: %w", err)
 	}
-	auth := middlewares.NewAuthenticator(tokens)
 
 	db, err := dbConfig.SetupDB()
 
@@ -59,6 +58,10 @@ func (app *Application) Run() error {
 	pr := repo.NewPermissionRepository(db)
 	rpr := repo.NewRolePermissionRepository(db)
 	urr := repo.NewUserRoleRepository(db)
+
+	// One Authenticator for the whole app: role checks reuse this repository
+	// and therefore the single database pool opened above.
+	auth := middlewares.NewAuthenticator(tokens, urr)
 
 	us := service.NewUserService(ur, tokens)
 	rs := service.NewRoleService(rr)
