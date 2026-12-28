@@ -20,10 +20,12 @@ func NewUserRouter(_userController controllers.UserController, auth *middlewares
 }
 
 func (ur *UserRouter) Register(r chi.Router) {
-	r.With(ur.auth.Authenticate, ur.auth.RequireAnyRole("user", "admin")).Get("/alluser", ur.UserController.GetAllUserController)
-	r.With(ur.auth.Authenticate, ur.auth.RequireAnyRole("user", "admin")).Get("/profile", ur.UserController.GetUserById)
+	r.With(ur.auth.Authenticate, ur.auth.RequireAnyRole("admin")).Get("/alluser", ur.UserController.GetAllUserController)
+	r.With(ur.auth.Authenticate, ur.auth.RequireAnyRole("user", "admin")).Get("/profile", ur.UserController.GetProfile)
 	r.With(middlewares.UserCreateRequestValidator).Post("/signup", ur.UserController.CreateUser)
 	r.With(middlewares.UserLoginRequestValidator).Post("/signin", ur.UserController.LoginUser)
-	r.With(ur.auth.Authenticate, ur.auth.RequireAnyRole("user", "admin")).Get("/getbyid", ur.UserController.GetUserById) // make query like this http://localhost:3002/getbyid?id=1
+	// GET /getbyid?id=1: your own record, or anyone if you are an admin.
+	r.With(ur.auth.Authenticate, ur.auth.RequireSelfOrAnyRole(middlewares.QueryParam("id"), "admin")).Get("/getbyid", ur.UserController.GetUserById)
+	// Used by ReviewService to show author names; returns id and username only.
 	r.With(ur.auth.Authenticate, ur.auth.RequireAnyRole("user", "admin")).Post("/getbulkinfobyids", ur.UserController.GetBulkUserInfoByIdsController)
 }

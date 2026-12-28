@@ -63,20 +63,29 @@ func (uc *UserController) GetAllUserController(w http.ResponseWriter, r *http.Re
 
 }
 
-func (uc *UserController) GetUserById(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("GetUserById is called in UserController")
-
-	userId := r.URL.Query().Get("id")
-	if userId == "" {
-		userId, _ = requestctx.UserID(r.Context())
-	}
-	fmt.Println("userId from the context or query param:", userId)
-
-	if userId == "" {
-		utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "User ID is required", fmt.Errorf("user ID is required"))
+// GetProfile returns the signed-in user. It ignores any id in the request, so
+// it can never be used to read someone else.
+func (uc *UserController) GetProfile(w http.ResponseWriter, r *http.Request) {
+	userId, ok := requestctx.UserID(r.Context())
+	if !ok {
+		utils.WriteJSONErrorResponse(w, http.StatusUnauthorized, "Authentication required", fmt.Errorf("no user on request"))
 		return
 	}
+	uc.writeUser(w, userId)
+}
 
+// GetUserById returns the user named by ?id=. The route only lets users read
+// their own id, and admins read any id.
+func (uc *UserController) GetUserById(w http.ResponseWriter, r *http.Request) {
+	userId := r.URL.Query().Get("id")
+	if userId == "" {
+		utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "User ID is required", fmt.Errorf("query parameter id is required"))
+		return
+	}
+	uc.writeUser(w, userId)
+}
+
+func (uc *UserController) writeUser(w http.ResponseWriter, userId string) {
 	user, err := uc.userService.GetUserById(userId)
 
 	if err != nil {
@@ -137,11 +146,24 @@ func (uc *UserController) GetBulkUserInfoByIdsController(w http.ResponseWriter, 
 		return
 	}
 
+	if len(userIds) == 0 || len(userIds) > dto.MaxBulkUserIDs {
+		utils.WriteJSONErrorResponse(w, http.StatusBadRequest,
+			fmt.Sprintf("Send between 1 and %d user ids", dto.MaxBulkUserIDs), fmt.Errorf("got %d ids", len(userIds)))
+		return
+	}
+
 	users, err := uc.userService.GetBulkUserInfoByIdsService(userIds)
 	if err != nil {
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to fetch users", err)
 		return
 	}
 
-	utils.WriteJSONSuccessResponse(w, http.StatusOK, "Users fetched successfully", users)
+	// Any signed-in user can call this (reviews show the author name), so it
+	// returns public fields only: no email.
+	public := make(map[int64]dto.PublicUserDto, len(users))
+	for id, user := range users {
+		public[id] = dto.PublicUserDto{ID: user.ID, Username: user.Username}
+	}
+
+	utils.WriteJSONSuccessResponse(w, http.StatusOK, "Users fetched successfully", public)
 }

@@ -37,7 +37,11 @@ var okHandler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 // callAs sends a request with userID already on the context, as Authenticate
 // would leave it. An empty userID means "not authenticated".
 func callAs(h http.Handler, userID string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodGet, "/admin", nil)
+	return callWith(h, httptest.NewRequest(http.MethodGet, "/admin", nil), userID)
+}
+
+// callWith is callAs for a request the test built itself.
+func callWith(h http.Handler, req *http.Request, userID string) *httptest.ResponseRecorder {
 	if userID != "" {
 		req = req.WithContext(requestctx.WithUser(req.Context(), userID, "u@example.com"))
 	}

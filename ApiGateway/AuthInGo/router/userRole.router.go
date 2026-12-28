@@ -20,12 +20,12 @@ func NewUserRoleRouter(_userRoleController controllers.UserRoleController, auth 
 }
 
 func (urr *userRoleRouter) Register(r chi.Router) {
-	r.With(urr.auth.Authenticate, urr.auth.RequireAnyRole("admin", "user")).Get("/userrole/getbyuserid/{id}", urr.UserRoleController.GetUserRolesController)
+	r.With(urr.auth.Authenticate, urr.auth.RequireSelfOrAnyRole(middlewares.URLParam("id"), "admin")).Get("/userrole/getbyuserid/{id}", urr.UserRoleController.GetUserRolesController)
 	r.With(urr.auth.Authenticate, urr.auth.RequireAllRoles("admin")).Get("/userrole/getallusersandtheirroles", urr.UserRoleController.GetAllUserAndTheirRolesController)
 	r.With(urr.auth.Authenticate, urr.auth.RequireAllRoles("admin")).Post("/userrole/{userId}/assignrole/{roleId}", urr.UserRoleController.AssignRoleToUserController)
 	r.With(urr.auth.Authenticate, urr.auth.RequireAllRoles("admin")).Post("/userrole/{userId}/removerole/{roleId}", urr.UserRoleController.RemoveRoleFromUserController)
-	r.With(urr.auth.Authenticate, urr.auth.RequireAnyRole("admin", "user")).Get("/userrole/{userId}/hasrole/{roleName}", urr.UserRoleController.HasRoleController)
-	r.With(urr.auth.Authenticate, urr.auth.RequireAnyRole("admin", "user")).Get("/userrole/{userId}/hasallroles", urr.UserRoleController.HasAllRolesController)
-	r.With(urr.auth.Authenticate, urr.auth.RequireAnyRole("admin", "user")).Get("/userrole/{userId}/hasanyrole", urr.UserRoleController.HasAnyRoleController)
+	r.With(urr.auth.Authenticate, urr.auth.RequireSelfOrAnyRole(middlewares.URLParam("userId"), "admin")).Get("/userrole/{userId}/hasrole/{roleName}", urr.UserRoleController.HasRoleController)
+	r.With(urr.auth.Authenticate, urr.auth.RequireSelfOrAnyRole(middlewares.URLParam("userId"), "admin")).Get("/userrole/{userId}/hasallroles", urr.UserRoleController.HasAllRolesController)
+	r.With(urr.auth.Authenticate, urr.auth.RequireSelfOrAnyRole(middlewares.URLParam("userId"), "admin")).Get("/userrole/{userId}/hasanyrole", urr.UserRoleController.HasAnyRoleController)
 
 }
