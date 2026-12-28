@@ -188,9 +188,10 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: gitleaks git --redact --verbose --log-opts="origin/${BASE_REF}..HEAD"
 
-  # Report-only for now: existing findings are fixed in a separate deps PR, then this becomes blocking
+  # Blocking: high/critical npm advisories in production dependencies, and Go vulnerabilities reachable
+  # from our code. Every service is checked even after one fails, so a single run shows all findings.
   deps-audit:
-    name: dependency audit (report only)
+    name: dependency audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -209,30 +210,37 @@ jobs:
 
       - name: npm audit (production dependencies, high and above)
         run: |
+          failed=0
           for dir in HotelService BookingService NotificationService; do
             echo "::group::$dir"
             if ! npm audit --prefix "$dir" --omit=dev --audit-level=high; then
-              echo "::warning title=npm audit::$dir has high or critical vulnerabilities"
+              echo "::error title=npm audit::$dir has high or critical vulnerabilities"
+              failed=1
             fi
             echo "::endgroup::"
           done
+          exit "$failed"
 
       - name: govulncheck
+        if: ${{ !cancelled() }} # run even when npm audit failed, to report everything at once
         run: |
+          failed=0
           for dir in ApiGateway/AuthInGo ReviewService; do
             echo "::group::$dir"
             if ! (cd "$dir" && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...); then
-              echo "::warning title=govulncheck::$dir has reachable vulnerabilities"
+              echo "::error title=govulncheck::$dir has reachable vulnerabilities"
+              failed=1
             fi
             echo "::endgroup::"
           done
+          exit "$failed"
 
   # The one check to mark as required on main. Skipped jobs (service not touched) count as passing;
   # a failed or cancelled job fails this one.
   ci-passed:
     name: ci-passed
     if: always()
-    needs: [changes, ts, go, secrets-scan]
+    needs: [changes, ts, go, secrets-scan, deps-audit]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

@@ -1,8 +1,8 @@
 import { NextFunction, Request, Response } from "express";
-import { AnyZodObject } from "zod";
+import { ZodType } from "zod";
 import logger from "../config/logger.config";
 
-export const validateRequestBody = (schema: AnyZodObject) => {
+export const validateRequestBody = (schema: ZodType) => {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       logger.info("validation the request body log-first");
@@ -20,7 +20,7 @@ export const validateRequestBody = (schema: AnyZodObject) => {
   };
 };
 
-export const validateQueryParams = (schema: AnyZodObject) => {
+export const validateQueryParams = (schema: ZodType) => {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       await schema.parseAsync(req.query);
