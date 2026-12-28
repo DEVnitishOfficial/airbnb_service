@@ -8,8 +8,14 @@ import {
   getIdemPotencyKeyWithLock,
   updateExpiryTimeOfCreatedBooking,
 } from "../repositories/booking.repository";
-import { BadRequestError, internalServerError, NotFoundError } from "../utils/errors/app.error";
+import {
+  BadRequestError,
+  ForbiddenError,
+  internalServerError,
+  NotFoundError,
+} from "../utils/errors/app.error";
 import { generateIdempotencyKey } from "../utils/helpers/generateIdempotencyKey";
+import { computeBookingAmount } from "../utils/helpers/bookingAmount";
 import PrismaClient from "../prisma/client";
 import { serverConfig } from "../config";
 import { redlock } from "../config/redis.config";
@@ -51,6 +57,13 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
     throw new NotFoundError("No rooms available for the selected category and date range");
   }
 
+  // Priced on the server from the rooms HotelService returned, never from the request
+  const bookingAmount = computeBookingAmount(
+    availableRooms.data,
+    createBookingDTO.checkInDate,
+    createBookingDTO.checkOutDate,
+  );
+
   const booking = await PrismaClient.booking.findFirst({
     where: {
       userId: createBookingDTO.userId,
@@ -76,7 +89,7 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
       const booking = await createBooking({
         userId: createBookingDTO.userId,
         hotelId: createBookingDTO.hotelId,
-        bookingAmount: createBookingDTO.bookingAmount,
+        bookingAmount,
         totalGuests: createBookingDTO.totalGuests,
         checkInDate: new Date(createBookingDTO.checkInDate),
         checkOutDate: new Date(createBookingDTO.checkOutDate),
@@ -113,35 +126,40 @@ export async function confirmBookingService(idempotencyKey: string, currentUserI
   }
 
   return await PrismaClient.$transaction(async (tx) => {
-    let idempotencyKeyData;
-    try {
-      // Check if the idempotency key exists and is not finalized
-      idempotencyKeyData = await getIdemPotencyKeyWithLock(tx, idempotencyKey);
-      if (!idempotencyKeyData) {
-        throw new NotFoundError("Idempotency key not found");
-      }
-      if (idempotencyKeyData.finalized) {
-        throw new BadRequestError("Booking already finalized");
-      }
+    // These checks run before anything else, and their errors reach the caller.
+    // A request that fails them must not touch the booking or its rooms.
+    const idempotencyKeyData = await getIdemPotencyKeyWithLock(tx, idempotencyKey);
+    if (!idempotencyKeyData) {
+      throw new NotFoundError("Idempotency key not found");
+    }
+    if (idempotencyKeyData.finalized) {
+      throw new BadRequestError("Booking already finalized");
+    }
+    const isOwner = await checkBookingCreatorAndCurrentUserIsSame(
+      tx,
+      idempotencyKey,
+      currentUserId,
+    );
+    if (!isOwner) {
+      throw new ForbiddenError("You are not authorized to confirm this booking");
+    }
 
-      // check the user if booking user is the same user who is confirming the booking
-      const confirmedUser = await checkBookingCreatorAndCurrentUserIsSame(
-        tx,
-        idempotencyKey,
-        currentUserId,
-      );
-      console.log("see confirmed users", confirmedUser);
-      if (!confirmedUser) {
-        throw new BadRequestError("You are not authorized to confirm this booking");
-      }
+    try {
       const booking = await confirmBooking(tx, idempotencyKeyData.bookingId);
       await finalizeIdempotencyKey(tx, idempotencyKey);
       return booking;
     } catch (error) {
-      await axios.post("http://localhost:3001/api/v1/rooms/release", {
-        bookingId: idempotencyKeyData?.bookingId,
-      });
+      // The owner's confirmation failed: free the rooms, then rethrow so the
+      // transaction rolls back and the caller sees the failure.
       console.log("error in confirming booking : ", error);
+      try {
+        await axios.post("http://localhost:3001/api/v1/rooms/release", {
+          bookingId: idempotencyKeyData.bookingId,
+        });
+      } catch (releaseError) {
+        console.log("failed to release rooms after a failed confirmation: ", releaseError);
+      }
+      throw error;
     }
   });
 }

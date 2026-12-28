@@ -154,6 +154,24 @@ jobs:
         with:
           version: 3.55.0
 
+      # ReviewService's repository tests run against a real MySQL server (they skip without one).
+      # The wait pings over TCP: the image's init phase runs a temporary server without networking.
+      - name: Start MySQL for ReviewService tests
+        if: matrix.service == 'review'
+        run: |
+          docker run -d --name review-mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=test \
+            mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+          echo "REVIEW_TEST_MYSQL_DSN=root:test@tcp(127.0.0.1:3306)/" >> "$GITHUB_ENV"
+          for _ in $(seq 1 60); do
+            if docker exec review-mysql mysqladmin ping -h 127.0.0.1 -uroot -ptest --silent 2>/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::MySQL did not become ready"
+          docker logs review-mysql
+          exit 1
+
       - name: gofmt, vet, lint (new issues only), build, test -race
         env:
           SERVICE: ${{ matrix.service }}

@@ -2,6 +2,7 @@ package db
 
 import (
 	"ReviewService/models"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -12,11 +13,11 @@ import (
 var ErrReviewNotFound = errors.New("review not found")
 
 type ReviewRepository interface {
-	GetByID(id int64) (*models.Review, error)
+	GetByID(ctx context.Context, id int64) (*models.Review, error)
 	Create(userId int64, bookingId int64, hotelId int64, comment string, rating int) (*models.Review, error)
 	// Update and Delete only touch a review owned by userId.
-	Update(id int64, userId int64, comment string, rating int) (*models.Review, error)
-	Delete(id int64, userId int64) error
+	Update(ctx context.Context, id int64, userId int64, comment string, rating int) (*models.Review, error)
+	Delete(ctx context.Context, id int64, userId int64) error
 	GetAll() ([]*models.Review, error)
 	GetByUserId(userId int64) ([]*models.Review, error)
 	GetByHotelId(hotelId int64) ([]*models.Review, error)
@@ -60,9 +61,9 @@ func (r *ReviewRepositoryImpl) GetAll() ([]*models.Review, error) {
 	return reviews, nil
 }
 
-func (r *ReviewRepositoryImpl) GetByID(id int64) (*models.Review, error) {
+func (r *ReviewRepositoryImpl) GetByID(ctx context.Context, id int64) (*models.Review, error) {
 	query := "SELECT id, user_id, booking_id, hotel_id, comment, rating, created_at, updated_at, deleted_at, is_synced FROM reviews WHERE id = ? AND deleted_at IS NULL"
-	row := r.db.QueryRow(query, id)
+	row := r.db.QueryRowContext(ctx, query, id)
 
 	review := &models.Review{}
 	err := row.Scan(&review.Id, &review.UserId, &review.BookingId, &review.HotelId, &review.Comment, &review.Rating, &review.CreatedAt, &review.UpdatedAt, &review.DeletedAt, &review.IsSynced)
@@ -109,11 +110,11 @@ func (r *ReviewRepositoryImpl) Create(userId int64, bookingId int64, hotelId int
 	return review, nil
 }
 
-func (r *ReviewRepositoryImpl) Update(id int64, userId int64, comment string, rating int) (*models.Review, error) {
+func (r *ReviewRepositoryImpl) Update(ctx context.Context, id int64, userId int64, comment string, rating int) (*models.Review, error) {
 	// The owner check is in the WHERE clause, so it holds even if ownership
 	// changed between the service's read and this write.
 	query := "UPDATE reviews SET comment = ?, rating = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL"
-	result, err := r.db.Exec(query, comment, rating, id, userId)
+	result, err := r.db.ExecContext(ctx, query, comment, rating, id, userId)
 
 	if err != nil {
 		fmt.Println("Error updating review:", err)
@@ -131,12 +132,12 @@ func (r *ReviewRepositoryImpl) Update(id int64, userId int64, comment string, ra
 	}
 
 	// Fetch the updated review
-	return r.GetByID(id)
+	return r.GetByID(ctx, id)
 }
 
-func (r *ReviewRepositoryImpl) Delete(id int64, userId int64) error {
+func (r *ReviewRepositoryImpl) Delete(ctx context.Context, id int64, userId int64) error {
 	query := "UPDATE reviews SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND deleted_at IS NULL"
-	result, err := r.db.Exec(query, id, userId)
+	result, err := r.db.ExecContext(ctx, query, id, userId)
 
 	if err != nil {
 		fmt.Println("Error deleting review:", err)

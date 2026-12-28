@@ -8,6 +8,15 @@ import (
 	"github.com/go-sql-driver/mysql"
 )
 
+// ApplyRequiredOptions sets the driver options the repositories rely on.
+//
+// ClientFoundRows makes RowsAffected count matched rows, not changed rows.
+// Without it, an UPDATE that writes the values a row already has reports 0,
+// and the repository would treat an unchanged edit as "review not found".
+func ApplyRequiredOptions(cfg *mysql.Config) {
+	cfg.ClientFoundRows = true
+}
+
 func SetupDB() (*sql.DB, error) {
 
 	cfg := mysql.NewConfig()
@@ -17,6 +26,7 @@ func SetupDB() (*sql.DB, error) {
 	cfg.Net = env.GetString("DB_NET", "tcp")
 	cfg.Addr = env.GetString("DB_ADDR", "127.0.0.1:3306")
 	cfg.DBName = env.GetString("DBName", "airbnb_reviews")
+	ApplyRequiredOptions(cfg)
 
 	fmt.Println("Connecting to database:", cfg.DBName, cfg.FormatDSN())
 

@@ -76,3 +76,14 @@ export class ValidatortError implements AppError {
     this.message = message;
   }
 }
+export class ForbiddenError implements AppError {
+  statusCode: number;
+  message: string;
+  name: string;
+
+  constructor(message: string) {
+    this.statusCode = 403;
+    this.name = "ForbiddenError";
+    this.message = message;
+  }
+}

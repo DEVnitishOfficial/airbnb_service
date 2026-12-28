@@ -31,7 +31,7 @@ func (rc *ReviewController) GetReviewById(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	review, err := rc.ReviewService.GetReviewById(reviewId)
+	review, err := rc.ReviewService.GetReviewById(r.Context(), reviewId)
 	if err != nil {
 		utils.WriteJsonErrorResponse(w, http.StatusInternalServerError, "Failed to fetch review", err)
 		return
@@ -86,7 +86,7 @@ func (rc *ReviewController) UpdateReview(w http.ResponseWriter, r *http.Request)
 
 	fmt.Println("Payload received:", payload)
 
-	review, err := rc.ReviewService.UpdateReview(reviewId, userID, &payload)
+	review, err := rc.ReviewService.UpdateReview(r.Context(), reviewId, userID, &payload)
 
 	if err != nil {
 		writeOwnedReviewError(w, "Failed to update review", err)
@@ -112,7 +112,7 @@ func (rc *ReviewController) DeleteReview(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	err := rc.ReviewService.DeleteReview(reviewId, userID)
+	err := rc.ReviewService.DeleteReview(r.Context(), reviewId, userID)
 
 	if err != nil {
 		writeOwnedReviewError(w, "Failed to delete review", err)

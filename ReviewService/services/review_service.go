@@ -5,6 +5,7 @@ import (
 	db "ReviewService/db/repositories"
 	"ReviewService/dto"
 	"ReviewService/models"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -18,11 +19,11 @@ var (
 )
 
 type ReviewService interface {
-	GetReviewById(id string) (*models.Review, error)
+	GetReviewById(ctx context.Context, id string) (*models.Review, error)
 	CreateReview(payload *dto.CreateReviewRequestDTO) (*models.Review, error)
 	// UpdateReview and DeleteReview act for userID and only on their own reviews.
-	UpdateReview(id string, userID int64, payload *dto.UpdateReviewRequestDTO) (*models.Review, error)
-	DeleteReview(id string, userID int64) error
+	UpdateReview(ctx context.Context, id string, userID int64, payload *dto.UpdateReviewRequestDTO) (*models.Review, error)
+	DeleteReview(ctx context.Context, id string, userID int64) error
 	GetAllReviews() ([]*models.Review, error)
 	GetReviewsByUserId(userId string) ([]*models.Review, error)
 	GetReviewsByHotelId(hotelId string, authHeader string) ([]*models.ReviewWithUser, error)
@@ -39,7 +40,7 @@ func NewReviewService(_reviewRepository db.ReviewRepository) ReviewService {
 	}
 }
 
-func (r *ReviewServiceImpl) GetReviewById(id string) (*models.Review, error) {
+func (r *ReviewServiceImpl) GetReviewById(ctx context.Context, id string) (*models.Review, error) {
 	fmt.Println("Fetching review in ReviewService")
 
 	idInt, err := strconv.ParseInt(id, 10, 64)
@@ -48,7 +49,7 @@ func (r *ReviewServiceImpl) GetReviewById(id string) (*models.Review, error) {
 		return nil, fmt.Errorf("invalid review ID")
 	}
 
-	review, err := r.reviewRepository.GetByID(idInt)
+	review, err := r.reviewRepository.GetByID(ctx, idInt)
 	if err != nil {
 		fmt.Println("Error fetching review:", err)
 		return nil, err
@@ -77,17 +78,17 @@ func (r *ReviewServiceImpl) CreateReview(payload *dto.CreateReviewRequestDTO) (*
 
 // ownedReviewID parses id and checks that the review exists and belongs to
 // userID. It tells "not found" from "not yours" so the API can answer 404 or 403.
-func (r *ReviewServiceImpl) ownedReviewID(id string, userID int64) (int64, error) {
+func (r *ReviewServiceImpl) ownedReviewID(ctx context.Context, id string, userID int64) (int64, error) {
 	idInt, err := strconv.ParseInt(id, 10, 64)
 	if err != nil || idInt <= 0 {
 		return 0, ErrInvalidReviewID
 	}
-	review, err := r.reviewRepository.GetByID(idInt)
+	review, err := r.reviewRepository.GetByID(ctx, idInt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrReviewNotFound
 	}
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("load review %d for ownership check: %w", idInt, err)
 	}
 	if review.UserId != userID {
 		return 0, ErrNotReviewOwner
@@ -95,10 +96,10 @@ func (r *ReviewServiceImpl) ownedReviewID(id string, userID int64) (int64, error
 	return idInt, nil
 }
 
-func (r *ReviewServiceImpl) UpdateReview(id string, userID int64, payload *dto.UpdateReviewRequestDTO) (*models.Review, error) {
+func (r *ReviewServiceImpl) UpdateReview(ctx context.Context, id string, userID int64, payload *dto.UpdateReviewRequestDTO) (*models.Review, error) {
 	fmt.Println("Updating review in ReviewService")
 
-	idInt, err := r.ownedReviewID(id, userID)
+	idInt, err := r.ownedReviewID(ctx, id, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +110,7 @@ func (r *ReviewServiceImpl) UpdateReview(id string, userID int64, payload *dto.U
 	}
 
 	// Call the repository to update the review
-	review, err := r.reviewRepository.Update(idInt, userID, payload.Comment, payload.Rating)
+	review, err := r.reviewRepository.Update(ctx, idInt, userID, payload.Comment, payload.Rating)
 	if err != nil {
 		fmt.Println("Error updating review:", err)
 		return nil, err
@@ -119,15 +120,15 @@ func (r *ReviewServiceImpl) UpdateReview(id string, userID int64, payload *dto.U
 	return review, nil
 }
 
-func (r *ReviewServiceImpl) DeleteReview(id string, userID int64) error {
+func (r *ReviewServiceImpl) DeleteReview(ctx context.Context, id string, userID int64) error {
 	fmt.Println("Deleting review in ReviewService")
 
-	idInt, err := r.ownedReviewID(id, userID)
+	idInt, err := r.ownedReviewID(ctx, id, userID)
 	if err != nil {
 		return err
 	}
 
-	err = r.reviewRepository.Delete(idInt, userID)
+	err = r.reviewRepository.Delete(ctx, idInt, userID)
 	if err != nil {
 		fmt.Println("Error deleting review:", err)
 		return err

@@ -14,14 +14,15 @@ vi.mock("../../config/logger.config", () => ({
 
 import { confirmBookingService, createBookingService } from "../../services/booking.service";
 import bookingRouter from "./booking.router";
+import { genericErrorHandler } from "../../middlewares/error.middleware";
 
 const app = express();
 app.use(express.json());
 app.use("/api/v1/booking", bookingRouter);
+app.use(genericErrorHandler);
 
 const booking = {
   hotelId: 4,
-  bookingAmount: 5000,
   totalGuests: 2,
   checkInDate: "2027-01-10",
   checkOutDate: "2027-01-12",
@@ -34,11 +35,11 @@ describe("booking routes take the caller from X-User-ID", () => {
     vi.mocked(confirmBookingService).mockClear();
   });
 
-  it("creates the booking for the gateway user, ignoring a userId in the body", async () => {
+  it("creates the booking for the gateway user, ignoring userId and bookingAmount in the body", async () => {
     const res = await request(app)
       .post("/api/v1/booking")
       .set("X-User-ID", "7")
-      .send({ ...booking, userId: 999 });
+      .send({ ...booking, userId: 999, bookingAmount: 1 });
 
     expect(res.status).toBe(201);
     expect(createBookingService).toHaveBeenCalledTimes(1);
@@ -57,7 +58,7 @@ describe("booking routes take the caller from X-User-ID", () => {
     expect(confirmBookingService).toHaveBeenCalledWith("key-1", "7");
   });
 
-  it.each(["", "abc", "0", "-7", "7.5", "1e3", "99999999999999999999"])(
+  it.each(["", "abc", "0", "-7", "7.5", "1e3", "9007199254740992", "99999999999999999999"])(
     "rejects X-User-ID %j with 401 before any booking work",
     async (id) => {
       const create = await request(app)

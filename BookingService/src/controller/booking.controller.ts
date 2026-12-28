@@ -3,14 +3,13 @@ import { StatusCodes } from "http-status-codes";
 import { confirmBookingService, createBookingService } from "../services/booking.service";
 
 export async function createBookingHandler(req: Request, res: Response, next: NextFunction) {
-  // Copy only the expected fields. The owner is the authenticated caller, so a
-  // userId in the body is ignored rather than trusted.
-  const { hotelId, bookingAmount, totalGuests, checkInDate, checkOutDate, roomCategoryId } =
-    req.body;
+  // Copy only the expected fields. The owner is the authenticated caller and the
+  // amount is computed from room prices, so a userId or bookingAmount in the body
+  // is ignored rather than trusted.
+  const { hotelId, totalGuests, checkInDate, checkOutDate, roomCategoryId } = req.body;
   const createBookingResponse = await createBookingService({
     userId: res.locals.userId,
     hotelId,
-    bookingAmount,
     totalGuests,
     checkInDate,
     checkOutDate,

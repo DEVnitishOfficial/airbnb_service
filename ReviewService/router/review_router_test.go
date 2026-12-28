@@ -5,6 +5,7 @@ import (
 	db "ReviewService/db/repositories"
 	"ReviewService/models"
 	"ReviewService/services"
+	"context"
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
@@ -27,7 +28,7 @@ func newFakeRepo(seed ...*models.Review) *fakeRepo {
 	return f
 }
 
-func (f *fakeRepo) GetByID(id int64) (*models.Review, error) {
+func (f *fakeRepo) GetByID(_ context.Context, id int64) (*models.Review, error) {
 	r, ok := f.reviews[id]
 	if !ok {
 		return nil, sql.ErrNoRows
@@ -42,7 +43,7 @@ func (f *fakeRepo) Create(userId, bookingId, hotelId int64, comment string, rati
 	return r, nil
 }
 
-func (f *fakeRepo) Update(id, userId int64, comment string, rating int) (*models.Review, error) {
+func (f *fakeRepo) Update(_ context.Context, id, userId int64, comment string, rating int) (*models.Review, error) {
 	r, ok := f.reviews[id]
 	if !ok || r.UserId != userId {
 		return nil, db.ErrReviewNotFound
@@ -51,7 +52,7 @@ func (f *fakeRepo) Update(id, userId int64, comment string, rating int) (*models
 	return r, nil
 }
 
-func (f *fakeRepo) Delete(id, userId int64) error {
+func (f *fakeRepo) Delete(_ context.Context, id, userId int64) error {
 	r, ok := f.reviews[id]
 	if !ok || r.UserId != userId {
 		return db.ErrReviewNotFound
@@ -111,7 +112,7 @@ func TestWritesNeedAValidGatewayUser(t *testing.T) {
 		{http.MethodPut, "/reviews/1", `{"comment": "changed", "rating": 1}`},
 		{http.MethodDelete, "/reviews/1", ""},
 	}
-	for _, id := range []string{"", "abc", "0", "-7", "7.5", "7 "} {
+	for _, id := range []string{"", "abc", "0", "-7", "7.5", "7 ", "9007199254740992"} {
 		for _, wr := range writes {
 			app, repo := newApp()
 			rec := send(app, wr.method, wr.target, id, wr.body)
