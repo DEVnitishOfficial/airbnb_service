@@ -1,58 +1,81 @@
 import { CreateBookingDTO } from "../dto/booking.dto";
 import {
+  cancelBooking,
   checkBookingCreatorAndCurrentUserIsSame,
   confirmBooking,
   createBooking,
   createIdempotencyKey,
   finalizeIdempotencyKey,
   getIdemPotencyKeyWithLock,
-  updateExpiryTimeOfCreatedBooking,
 } from "../repositories/booking.repository";
-import { BadRequestError, internalServerError, NotFoundError } from "../utils/errors/app.error";
+import {
+  AppError,
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  internalServerError,
+  NotFoundError,
+} from "../utils/errors/app.error";
 import { generateIdempotencyKey } from "../utils/helpers/generateIdempotencyKey";
+import {
+  computeBookingAmount,
+  normalizeStayDates,
+  selectStayRooms,
+} from "../utils/helpers/bookingAmount";
 import PrismaClient from "../prisma/client";
+import { BookingStatus } from "@prisma/client";
 import { serverConfig } from "../config";
 import { redlock } from "../config/redis.config";
 import { getAvailableRooms, updateBookingIdToRoom } from "../api/hotel.api";
 import axios from "axios";
+import { ExecutionError } from "redlock";
+
+// Bookings that still hold, or may hold, their rooms
+const ACTIVE_BOOKING_STATUSES: BookingStatus[] = ["PENDING", "CONFIRMED", "CHECKED_IN"];
+
+// How long an unconfirmed booking holds its rooms before the cleanup cron frees them
+const PENDING_BOOKING_TTL_MS = 10 * 60 * 1000;
 
 type AvailableRoom = {
   id: number;
   roomCategoryId: number;
-  dateOfAvailability: Date;
+  dateOfAvailability: string | Date;
+  price: number | string;
 };
 
 export async function createBookingService(createBookingDTO: CreateBookingDTO) {
   const ttl = serverConfig.LOCK_TTL;
 
+  // One normalized stay, [checkIn, checkOut) in whole UTC days, used for the
+  // availability query, the rooms, the price and the stored booking alike.
+  const stay = normalizeStayDates(createBookingDTO.checkInDate, createBookingDTO.checkOutDate);
+  const { checkIn: checkInDate, checkOut: checkOutDate } = stay;
+
   const availableRooms = await getAvailableRooms(
     createBookingDTO.roomCategoryId,
-    createBookingDTO.checkInDate,
-    createBookingDTO.checkOutDate,
+    checkInDate,
+    checkOutDate,
   );
 
-  console.log("availableRooms : >>>>>>", availableRooms);
-
-  // implemented todo for locking on available room ids instead of hotelId
-  const bookingResource = `booking:${availableRooms.data.map((room: any) => room.id).join(",")}`;
-
-  const checkOutDate = new Date(createBookingDTO.checkOutDate);
-  const checkInDate = new Date(createBookingDTO.checkInDate);
-
-  const totalNights = Math.ceil(
-    (checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24),
-  );
-
-  if (
-    !availableRooms ||
-    availableRooms.data.length === 0 ||
-    availableRooms.data.length < totalNights
-  ) {
+  if (!availableRooms || !Array.isArray(availableRooms.data) || availableRooms.data.length === 0) {
     throw new NotFoundError("No rooms available for the selected category and date range");
   }
 
+  // Exactly one room per night of the stay: these are locked, priced and reserved.
+  const stayRooms = selectStayRooms<AvailableRoom>(availableRooms.data, stay);
+  const stayRoomIds = stayRooms.map((room) => room.id);
+  // One lock per room-night, taken together: any two stays that share a room
+  // contend for that room's lock, whatever else each of them selected.
+  const roomLocks = stayRoomIds.map((id) => `room:${id}`);
+
+  // Priced on the server from HotelService's room prices, never from the request
+  const bookingAmount = computeBookingAmount(stayRooms);
+
+  // Only a live booking blocks a new one. A cancelled, expired or failed attempt
+  // holds no rooms, so the user must be able to try again for the same dates.
   const booking = await PrismaClient.booking.findFirst({
     where: {
+      status: { in: ACTIVE_BOOKING_STATUSES },
       userId: createBookingDTO.userId,
       hotelId: createBookingDTO.hotelId,
       checkInDate: {
@@ -71,40 +94,79 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
       `You have already created booking with the same userId ${createBookingDTO.userId} and hotelId : ${createBookingDTO.hotelId} with checkInDate : ${createBookingDTO.checkInDate} and checkOutDate : ${createBookingDTO.checkOutDate} please confirm the booking.`,
     );
   } else {
+    let lock;
     try {
-      await redlock.acquire([bookingResource], ttl); // here redlock takes two parameters, the first is an array of resources to lock, and the second is the TTL for the lock in milliseconds.
+      lock = await redlock.acquire(roomLocks, ttl);
+    } catch (error) {
+      if (error instanceof ExecutionError) {
+        throw new ConflictError("These rooms are being booked right now, please try again");
+      }
+      throw error;
+    }
+
+    try {
+      // The expiry is written with the booking itself: from its first moment the
+      // booking is PENDING with an expiry, so if any later step fails, the cleanup
+      // cron still expires it and releases whatever rooms it may hold.
       const booking = await createBooking({
         userId: createBookingDTO.userId,
         hotelId: createBookingDTO.hotelId,
-        bookingAmount: createBookingDTO.bookingAmount,
+        bookingAmount,
         totalGuests: createBookingDTO.totalGuests,
-        checkInDate: new Date(createBookingDTO.checkInDate),
-        checkOutDate: new Date(createBookingDTO.checkOutDate),
+        checkInDate,
+        checkOutDate,
         roomCategoryId: createBookingDTO.roomCategoryId,
+        expiredAt: new Date(Date.now() + PENDING_BOOKING_TTL_MS),
       });
 
       const idempotencyKey = generateIdempotencyKey();
       await createIdempotencyKey(idempotencyKey, booking.id);
 
-      // set the expiry to the created booking from time of creation plus 10 minutes
-      const expiryTime = new Date(Date.now() + 10 * 60 * 1000);
-
-      await updateExpiryTimeOfCreatedBooking(booking.id, expiryTime);
-
-      // call hotel service to mark the rooms as booked by adding bookingId to the rooms table
-      await updateBookingIdToRoom(
-        booking.id,
-        availableRooms.data.map((room: AvailableRoom) => room.id),
-      );
+      // Mark the rooms as booked. HotelService assigns them only if every one is
+      // still free, so a room another booking already holds is never taken over.
+      try {
+        await updateBookingIdToRoom(booking.id, stayRoomIds);
+      } catch (error) {
+        if (axios.isAxiosError(error) && error.response?.status === 409) {
+          // A 409 means HotelService rolled back: the booking holds no rooms, so
+          // it is safe to cancel now. Keep the conflict even if the cancel fails.
+          await cancelBooking(booking.id).catch((cancelError: unknown) => {
+            console.log("failed to cancel booking after a rejected reservation: ", cancelError);
+          });
+          throw new ConflictError("These rooms were just booked by someone else");
+        }
+        // Any other failure (timeout, reset connection, 5xx) leaves the outcome
+        // unknown: HotelService may have assigned the rooms. The booking stays
+        // PENDING, so the cleanup cron expires it and releases its rooms.
+        throw error;
+      }
 
       return {
         bookingId: booking.id,
         idempotencyKey: idempotencyKey,
       };
     } catch (error) {
-      throw new internalServerError("Failed to acquire lock for booking resource");
+      if (isAppError(error)) {
+        throw error;
+      }
+      console.log("error in creating booking : ", error);
+      throw new internalServerError("Failed to create the booking");
+    } finally {
+      // Free the rooms for the next request now rather than at the TTL
+      await lock.release().catch((releaseError: unknown) => {
+        console.log("failed to release booking lock: ", releaseError);
+      });
     }
   }
+}
+
+function isAppError(error: unknown): error is AppError {
+  // Same test the error middleware uses: our own errors carry a numeric statusCode
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    typeof (error as AppError).statusCode === "number"
+  );
 }
 
 export async function confirmBookingService(idempotencyKey: string, currentUserId: string) {
@@ -113,35 +175,40 @@ export async function confirmBookingService(idempotencyKey: string, currentUserI
   }
 
   return await PrismaClient.$transaction(async (tx) => {
-    let idempotencyKeyData;
-    try {
-      // Check if the idempotency key exists and is not finalized
-      idempotencyKeyData = await getIdemPotencyKeyWithLock(tx, idempotencyKey);
-      if (!idempotencyKeyData) {
-        throw new NotFoundError("Idempotency key not found");
-      }
-      if (idempotencyKeyData.finalized) {
-        throw new BadRequestError("Booking already finalized");
-      }
+    // These checks run before anything else, and their errors reach the caller.
+    // A request that fails them must not touch the booking or its rooms.
+    const idempotencyKeyData = await getIdemPotencyKeyWithLock(tx, idempotencyKey);
+    if (!idempotencyKeyData) {
+      throw new NotFoundError("Idempotency key not found");
+    }
+    if (idempotencyKeyData.finalized) {
+      throw new BadRequestError("Booking already finalized");
+    }
+    const isOwner = await checkBookingCreatorAndCurrentUserIsSame(
+      tx,
+      idempotencyKey,
+      currentUserId,
+    );
+    if (!isOwner) {
+      throw new ForbiddenError("You are not authorized to confirm this booking");
+    }
 
-      // check the user if booking user is the same user who is confirming the booking
-      const confirmedUser = await checkBookingCreatorAndCurrentUserIsSame(
-        tx,
-        idempotencyKey,
-        currentUserId,
-      );
-      console.log("see confirmed users", confirmedUser);
-      if (!confirmedUser) {
-        throw new BadRequestError("You are not authorized to confirm this booking");
-      }
+    try {
       const booking = await confirmBooking(tx, idempotencyKeyData.bookingId);
       await finalizeIdempotencyKey(tx, idempotencyKey);
       return booking;
     } catch (error) {
-      await axios.post("http://localhost:3001/api/v1/rooms/release", {
-        bookingId: idempotencyKeyData?.bookingId,
-      });
+      // The owner's confirmation failed: free the rooms, then rethrow so the
+      // transaction rolls back and the caller sees the failure.
       console.log("error in confirming booking : ", error);
+      try {
+        await axios.post("http://localhost:3001/api/v1/rooms/release", {
+          bookingId: idempotencyKeyData.bookingId,
+        });
+      } catch (releaseError) {
+        console.log("failed to release rooms after a failed confirmation: ", releaseError);
+      }
+      throw error;
     }
   });
 }

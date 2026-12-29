@@ -36,6 +36,9 @@ func ProxyToService(targetBaseUrl string, pathPrefix string) http.HandlerFunc {
 
 		r.Host = target.Host
 
+		// Services trust X-User-ID as the caller's identity, so a value sent
+		// by the client is always dropped; only the verified token sets it.
+		r.Header.Del("X-User-ID")
 		if userId, ok := requestctx.UserID(r.Context()); ok {
 			r.Header.Set("X-User-ID", userId)
 		}

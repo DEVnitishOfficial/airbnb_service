@@ -1,7 +1,7 @@
 export type CreateBookingDTO = {
   userId: number;
   hotelId: number;
-  bookingAmount: number;
+  // No bookingAmount: the service computes it from HotelService's prices
   totalGuests: number;
   checkInDate: Date;
   checkOutDate: Date;

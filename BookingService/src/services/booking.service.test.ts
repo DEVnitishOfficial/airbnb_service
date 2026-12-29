@@ -1,0 +1,279 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Everything the service talks to (MySQL via Prisma, Redis, HotelService) is replaced,
+// so these tests check the service's own decisions.
+const tx = {};
+vi.mock("../prisma/client", () => ({
+  default: {
+    $transaction: vi.fn(async (fn: (t: unknown) => unknown) => fn(tx)),
+    booking: { findFirst: vi.fn(async () => null) },
+  },
+}));
+vi.mock("../repositories/booking.repository", () => ({
+  cancelBooking: vi.fn(async () => ({})),
+  checkBookingCreatorAndCurrentUserIsSame: vi.fn(),
+  confirmBooking: vi.fn(),
+  createBooking: vi.fn(async () => ({ id: 11 })),
+  createIdempotencyKey: vi.fn(),
+  finalizeIdempotencyKey: vi.fn(),
+  getIdemPotencyKeyWithLock: vi.fn(),
+}));
+vi.mock("../api/hotel.api", () => ({
+  getAvailableRooms: vi.fn(),
+  updateBookingIdToRoom: vi.fn(),
+}));
+const lock = { release: vi.fn(async () => ({})) };
+vi.mock("../config/redis.config", () => ({ redlock: { acquire: vi.fn(async () => lock) } }));
+vi.mock("../config", () => ({ serverConfig: { LOCK_TTL: 1000 } }));
+vi.mock("axios", () => ({
+  default: {
+    post: vi.fn(),
+    isAxiosError: (e: unknown) => Boolean((e as { isAxiosError?: boolean })?.isAxiosError),
+  },
+}));
+
+import axios from "axios";
+import { getAvailableRooms, updateBookingIdToRoom } from "../api/hotel.api";
+import { redlock } from "../config/redis.config";
+import { ExecutionError } from "redlock";
+import {
+  cancelBooking,
+  checkBookingCreatorAndCurrentUserIsSame,
+  confirmBooking,
+  createBooking,
+  finalizeIdempotencyKey,
+  getIdemPotencyKeyWithLock,
+} from "../repositories/booking.repository";
+import PrismaClient from "../prisma/client";
+import { confirmBookingService, createBookingService } from "./booking.service";
+
+const key = "key-1";
+const pendingKey = { idemKey: key, bookingId: 11, finalized: false };
+
+describe("confirmBookingService", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getIdemPotencyKeyWithLock).mockResolvedValue(pendingKey as never);
+    vi.mocked(checkBookingCreatorAndCurrentUserIsSame).mockResolvedValue(true);
+    vi.mocked(confirmBooking).mockResolvedValue({ id: 11, status: "CONFIRMED" } as never);
+  });
+
+  it("confirms the owner's booking", async () => {
+    await expect(confirmBookingService(key, "7")).resolves.toEqual({
+      id: 11,
+      status: "CONFIRMED",
+    });
+    expect(finalizeIdempotencyKey).toHaveBeenCalledWith(tx, key);
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  it("rejects another user with 403 and never releases the owner's rooms", async () => {
+    vi.mocked(checkBookingCreatorAndCurrentUserIsSame).mockResolvedValue(false);
+
+    await expect(confirmBookingService(key, "8")).rejects.toMatchObject({ statusCode: 403 });
+    expect(confirmBooking).not.toHaveBeenCalled();
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unknown key with 404 and releases nothing", async () => {
+    vi.mocked(getIdemPotencyKeyWithLock).mockResolvedValue(null as never);
+
+    await expect(confirmBookingService(key, "7")).rejects.toMatchObject({ statusCode: 404 });
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  it("rejects a finalized booking with 400 and releases nothing", async () => {
+    vi.mocked(getIdemPotencyKeyWithLock).mockResolvedValue({
+      ...pendingKey,
+      finalized: true,
+    } as never);
+
+    await expect(confirmBookingService(key, "7")).rejects.toMatchObject({ statusCode: 400 });
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  it("releases the rooms and reports the failure when the confirmation write fails", async () => {
+    const failure = new Error("db down");
+    vi.mocked(confirmBooking).mockRejectedValue(failure);
+
+    await expect(confirmBookingService(key, "7")).rejects.toBe(failure);
+    expect(axios.post).toHaveBeenCalledWith(expect.stringContaining("/rooms/release"), {
+      bookingId: 11,
+    });
+  });
+
+  it("still reports the original failure when the release also fails", async () => {
+    const failure = new Error("db down");
+    vi.mocked(confirmBooking).mockRejectedValue(failure);
+    vi.mocked(axios.post).mockRejectedValue(new Error("hotel service down"));
+
+    await expect(confirmBookingService(key, "7")).rejects.toBe(failure);
+  });
+});
+
+describe("createBookingService", () => {
+  const input = {
+    userId: 7,
+    hotelId: 4,
+    totalGuests: 2,
+    roomCategoryId: 3,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // HotelService's inclusive range also returns the check-out day (room 3)
+    vi.mocked(getAvailableRooms).mockResolvedValue({
+      data: [
+        { id: 1, roomCategoryId: 3, dateOfAvailability: "2027-01-10", price: "2500.00" },
+        { id: 2, roomCategoryId: 3, dateOfAvailability: "2027-01-11", price: "3000.50" },
+        { id: 3, roomCategoryId: 3, dateOfAvailability: "2027-01-12", price: "3000.00" },
+      ],
+    });
+  });
+
+  it("prices and reserves only the nights of the stay, in minor units", async () => {
+    await createBookingService({
+      ...input,
+      checkInDate: "2027-01-10" as unknown as Date,
+      checkOutDate: "2027-01-12" as unknown as Date,
+    });
+
+    expect(createBooking).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 7, bookingAmount: 550050 }),
+    );
+    expect(updateBookingIdToRoom).toHaveBeenCalledWith(11, [1, 2]);
+  });
+
+  it("locks each room of the stay, so overlapping stays contend for the shared rooms", async () => {
+    await createBookingService({
+      ...input,
+      checkInDate: "2027-01-10" as unknown as Date,
+      checkOutDate: "2027-01-12" as unknown as Date,
+    });
+
+    expect(redlock.acquire).toHaveBeenCalledWith(["room:1", "room:2"], 1000);
+    expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels the booking with 409 when HotelService finds a room already taken", async () => {
+    vi.mocked(updateBookingIdToRoom).mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 409 },
+    });
+
+    await expect(
+      createBookingService({
+        ...input,
+        checkInDate: "2027-01-10" as unknown as Date,
+        checkOutDate: "2027-01-12" as unknown as Date,
+      }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(cancelBooking).toHaveBeenCalledWith(11);
+    expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the booking PENDING, with its expiry, when the reservation outcome is unknown", async () => {
+    // A reset connection: HotelService may have committed the assignment
+    vi.mocked(updateBookingIdToRoom).mockRejectedValueOnce({
+      isAxiosError: true,
+      code: "ECONNRESET",
+    });
+
+    await expect(
+      createBookingService({
+        ...input,
+        checkInDate: "2027-01-10" as unknown as Date,
+        checkOutDate: "2027-01-12" as unknown as Date,
+      }),
+    ).rejects.toMatchObject({ statusCode: 500 });
+    // Not cancelled, so the cleanup cron (which only scans PENDING) still frees the rooms
+    expect(cancelBooking).not.toHaveBeenCalled();
+    expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes the expiry with the booking, so a later failure is still cleaned up", async () => {
+    const before = Date.now();
+    await createBookingService({
+      ...input,
+      checkInDate: "2027-01-10" as unknown as Date,
+      checkOutDate: "2027-01-12" as unknown as Date,
+    });
+
+    const { expiredAt } = vi.mocked(createBooking).mock.calls[0][0] as { expiredAt: Date };
+    expect(expiredAt.getTime()).toBeGreaterThanOrEqual(before + 10 * 60 * 1000);
+  });
+
+  it("checks for duplicates only among live bookings, so a cancelled attempt can retry", async () => {
+    await createBookingService({
+      ...input,
+      checkInDate: "2027-01-10" as unknown as Date,
+      checkOutDate: "2027-01-12" as unknown as Date,
+    });
+
+    expect(PrismaClient.booking.findFirst).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        status: { in: ["PENDING", "CONFIRMED", "CHECKED_IN"] },
+        userId: 7,
+      }),
+    });
+  });
+
+  it("returns 409 and writes nothing when the room locks are held by another request", async () => {
+    vi.mocked(redlock.acquire).mockRejectedValueOnce(new ExecutionError("busy", []));
+
+    await expect(
+      createBookingService({
+        ...input,
+        checkInDate: "2027-01-10" as unknown as Date,
+        checkOutDate: "2027-01-12" as unknown as Date,
+      }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(createBooking).not.toHaveBeenCalled();
+  });
+
+  it("rejects a stay longer than the limit before calling HotelService", async () => {
+    await expect(
+      createBookingService({
+        ...input,
+        checkInDate: "2027-01-01" as unknown as Date,
+        checkOutDate: "9999-12-31" as unknown as Date,
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(getAvailableRooms).not.toHaveBeenCalled();
+  });
+
+  it("uses the same normalized dates for availability, pricing and the stored booking", async () => {
+    await createBookingService({
+      ...input,
+      checkInDate: "2027-01-10T12:00:00Z" as unknown as Date,
+      checkOutDate: "2027-01-12T12:00:00Z" as unknown as Date,
+    });
+
+    const midnightIn = new Date("2027-01-10T00:00:00.000Z");
+    const midnightOut = new Date("2027-01-12T00:00:00.000Z");
+    expect(getAvailableRooms).toHaveBeenCalledWith(3, midnightIn, midnightOut);
+    expect(createBooking).toHaveBeenCalledWith(
+      expect.objectContaining({
+        checkInDate: midnightIn,
+        checkOutDate: midnightOut,
+        bookingAmount: 550050,
+      }),
+    );
+  });
+
+  it("rejects a stay with a missing night before locking or writing anything", async () => {
+    vi.mocked(getAvailableRooms).mockResolvedValue({
+      data: [{ id: 1, roomCategoryId: 3, dateOfAvailability: "2027-01-10", price: "2500.00" }],
+    });
+
+    await expect(
+      createBookingService({
+        ...input,
+        checkInDate: "2027-01-10" as unknown as Date,
+        checkOutDate: "2027-01-12" as unknown as Date,
+      }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(redlock.acquire).not.toHaveBeenCalled();
+    expect(createBooking).not.toHaveBeenCalled();
+  });
+});

@@ -26,7 +26,7 @@ model Booking{
   updatedAt         DateTime          @updatedAt
   expiredAt         DateTime?
   releaseAt         DateTime?         // releaseAt is the time when the booking is released by cron job after expiry time.
-  bookingAmount     Int
+  bookingAmount     Int               // total in minor units (paise/cents), computed from room prices
   roomCategoryId    Int
   status            BookingStatus     @default(PENDING)
   totalGuests       Int
