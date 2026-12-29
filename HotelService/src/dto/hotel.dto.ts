@@ -2,16 +2,18 @@ export type createHotelDto = {
   name: string;
   address: string;
   location: string;
-  rating?: number;
-  ratingCount?: number;
 };
 
 export type updateHotelDto = {
   name?: string;
   address?: string;
   location?: string;
-  rating?: number;
-  ratingCount?: number;
+};
+
+// Written only by ReviewService, from the reviews it has aggregated
+export type updateHotelRatingDto = {
+  rating: number;
+  ratingCount: number;
 };
 
 export type HotelRecord = {

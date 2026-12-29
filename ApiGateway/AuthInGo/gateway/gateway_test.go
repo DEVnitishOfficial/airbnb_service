@@ -151,6 +151,7 @@ func TestInternalRoutesAreNotExposed(t *testing.T) {
 		{http.MethodPost, "/api/v1/rooms/release"},
 		{http.MethodPut, "/api/v1/rooms/update-booking-ids"},
 		{http.MethodPost, "/api/v1/room-scheduler/start"},
+		{http.MethodPut, "/api/v1/hotels/4/rating"},
 		{http.MethodGet, "/api/v1/ping"},
 		{http.MethodGet, "/api/v1/ping/health"},
 		{http.MethodGet, "/api/v1/not-a-route"},
