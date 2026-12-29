@@ -25,7 +25,7 @@ model Booking{
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
   expiredAt         DateTime?
-  releaseAt         DateTime?         // releaseAt is the time when the booking is released by cron job after expiry time.
+  releaseAt         DateTime?         // when HotelService confirmed this expired booking's rooms were freed; null on an EXPIRED booking means the cron still has to (re)try the release.
   bookingAmount     Int               // total in minor units (paise/cents), computed from room prices
   roomCategoryId    Int
   status            BookingStatus     @default(PENDING)

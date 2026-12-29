@@ -15,38 +15,67 @@ vi.mock("../config", () => ({
 }));
 
 import axios from "axios";
-import { releaseExpiredBookings } from "./bookingCleanup.cron";
+import { RELEASE_BATCH_SIZE, releaseExpiredBookings } from "./bookingCleanup.cron";
 
 const now = new Date("2027-01-10T10:00:00Z");
+const releaseCall = (bookingId: number) => [
+  expect.stringContaining("/rooms/release"),
+  { bookingId },
+  { headers: { "X-Internal-Token": "internal-token-for-tests" } },
+];
+const markReleased = (id: number) => ({
+  where: { id, status: "EXPIRED", releaseAt: null },
+  data: { releaseAt: expect.any(Date) },
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
+  prisma.booking.updateMany.mockResolvedValue({ count: 1 });
   prisma.booking.findMany.mockResolvedValue([{ id: 11 }]);
+  vi.mocked(axios.post).mockResolvedValue({ data: {} });
 });
 
 describe("releaseExpiredBookings", () => {
-  it("expires a pending booking with a conditional update, then frees its rooms", async () => {
-    prisma.booking.updateMany.mockResolvedValue({ count: 1 });
-
+  it("expires only bookings that are still pending and past their expiry", async () => {
     await releaseExpiredBookings(now);
 
-    expect(prisma.booking.updateMany).toHaveBeenCalledWith({
-      where: { id: 11, status: "PENDING", expiredAt: { lt: now } },
-      data: { status: "EXPIRED", releaseAt: expect.any(Date) },
+    // A booking the guest confirmed meanwhile is no longer PENDING, so it never matches
+    expect(prisma.booking.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { status: "PENDING", expiredAt: { lt: now } },
+      data: { status: "EXPIRED" },
     });
-    expect(axios.post).toHaveBeenCalledWith(
-      expect.stringContaining("/rooms/release"),
-      { bookingId: 11 },
-      { headers: { "X-Internal-Token": "internal-token-for-tests" } },
-    );
   });
 
-  it("leaves the rooms alone when the guest confirmed after the list was read", async () => {
-    // The booking was PENDING when listed, but the conditional update now matches nothing
-    prisma.booking.updateMany.mockResolvedValue({ count: 0 });
+  it("frees the rooms of expired bookings not yet released, then records the release", async () => {
+    await releaseExpiredBookings(now);
+
+    expect(prisma.booking.findMany).toHaveBeenCalledWith({
+      where: { status: "EXPIRED", releaseAt: null },
+      select: { id: true },
+      orderBy: { id: "asc" },
+      take: RELEASE_BATCH_SIZE,
+    });
+    expect(axios.post).toHaveBeenCalledWith(...releaseCall(11));
+    expect(prisma.booking.updateMany).toHaveBeenLastCalledWith(markReleased(11));
+  });
+
+  it("does not record a release that failed, so the next run retries it", async () => {
+    prisma.booking.findMany.mockResolvedValue([{ id: 11 }, { id: 12 }]);
+    vi.mocked(axios.post).mockRejectedValueOnce(new Error("hotel service down"));
 
     await releaseExpiredBookings(now);
 
-    expect(axios.post).not.toHaveBeenCalled();
+    // 11 failed: not marked released. 12 still gets its turn.
+    expect(prisma.booking.updateMany).not.toHaveBeenCalledWith(markReleased(11));
+    expect(axios.post).toHaveBeenCalledWith(...releaseCall(12));
+    expect(prisma.booking.updateMany).toHaveBeenCalledWith(markReleased(12));
+  });
+
+  it("retries an earlier failed release even when nothing new expired", async () => {
+    prisma.booking.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    await releaseExpiredBookings(now);
+
+    expect(axios.post).toHaveBeenCalledWith(...releaseCall(11));
   });
 });

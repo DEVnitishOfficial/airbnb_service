@@ -116,24 +116,22 @@ describe("confirmBookingService", () => {
     expect(confirmPendingBooking).toHaveBeenCalledWith(tx, 11, expect.any(Date));
   });
 
-  it("releases the rooms and reports the failure when the confirmation write fails", async () => {
+  it("reports a failed confirmation write and keeps the rooms reserved for a retry", async () => {
     const failure = new Error("db down");
-    vi.mocked(confirmPendingBooking).mockRejectedValue(failure);
+    vi.mocked(confirmPendingBooking).mockRejectedValueOnce(failure);
 
     await expect(confirmBookingService(key, "7")).rejects.toBe(failure);
-    expect(axios.post).toHaveBeenCalledWith(
-      expect.stringContaining("/rooms/release"),
-      { bookingId: 11 },
-      { headers: { "X-Internal-Token": "internal-token-for-tests" } },
-    );
+    expect(finalizeIdempotencyKey).not.toHaveBeenCalled();
+    expect(axios.post).not.toHaveBeenCalled();
   });
 
-  it("still reports the original failure when the release also fails", async () => {
+  it("keeps the rooms reserved when finalizing the key fails", async () => {
+    // The transaction rolls the booking back to PENDING, so its rooms must stay held
     const failure = new Error("db down");
-    vi.mocked(confirmPendingBooking).mockRejectedValue(failure);
-    vi.mocked(axios.post).mockRejectedValue(new Error("hotel service down"));
+    vi.mocked(finalizeIdempotencyKey).mockRejectedValueOnce(failure);
 
     await expect(confirmBookingService(key, "7")).rejects.toBe(failure);
+    expect(axios.post).not.toHaveBeenCalled();
   });
 });
 
