@@ -7,42 +7,67 @@ const prisma = new PrismaClient();
 const RELEASE_UNCONFIMED_BOOKINGS_URL =
   process.env.RELEASE_UNCONFIMED_BOOKINGS_URL || "http://localhost:3001/api/v1/rooms/release";
 
-const roomCleanupCron = cron.schedule("* * * * *", async () => {
-  // runs every minute
-  console.log("Running cron job : Release expired bookings...");
-  const currentTime = new Date();
+// How many expired bookings one run tries to free; the rest wait for the next minute
+export const RELEASE_BATCH_SIZE = 100;
 
-  const expiredBookings = await prisma.booking.findMany({
-    where: {
-      status: "PENDING",
-      expiredAt: {
-        lt: currentTime,
-      },
-    },
+/**
+ * Expires PENDING bookings whose time ran out, then frees the rooms of every
+ * expired booking whose rooms are not yet known to be free.
+ *
+ * The two steps are kept apart on purpose:
+ * - Expiring is a conditional update. A booking the guest confirmed meanwhile
+ *   no longer matches, so it is never expired and its rooms are never touched.
+ * - `releaseAt` records that HotelService accepted the release. It is set only
+ *   after that call succeeds, so a release that failed (HotelService down, a
+ *   timeout) is tried again on the next run instead of being lost. Releasing is
+ *   idempotent (it clears rooms held by this booking id), so a retry is safe.
+ */
+export async function releaseExpiredBookings(now: Date = new Date()) {
+  // 1. Expire, but only bookings that are still PENDING and past their expiry
+  const { count: expired } = await prisma.booking.updateMany({
+    where: { status: "PENDING", expiredAt: { lt: now } },
+    data: { status: "EXPIRED" },
+  });
+  if (expired > 0) {
+    console.log(`Expired ${expired} unconfirmed booking(s).`);
+  }
+
+  // 2. Free the rooms of expired bookings not yet released, including ones a
+  //    previous run failed to release
+  const toRelease = await prisma.booking.findMany({
+    where: { status: "EXPIRED", releaseAt: null },
+    select: { id: true },
+    orderBy: { id: "asc" },
+    take: RELEASE_BATCH_SIZE,
   });
 
-  for (const booking of expiredBookings) {
+  for (const booking of toRelease) {
     try {
-      // 1. update booking status to EXPIRED in booking table
-      await prisma.booking.update({
-        where: { id: booking.id },
-        data: {
-          status: "EXPIRED",
-          releaseAt: new Date(),
-        },
-      });
-
-      // 2. calling HotelService to free the rooms associated with this booking
       await axios.post(
         RELEASE_UNCONFIMED_BOOKINGS_URL,
         { bookingId: booking.id },
         { headers: internalHeaders() },
       );
-
-      console.log(`Booking ${booking.id} expired & rooms released.`);
+      await prisma.booking.updateMany({
+        where: { id: booking.id, status: "EXPIRED", releaseAt: null },
+        data: { releaseAt: new Date() },
+      });
+      console.log(`Booking ${booking.id} rooms released.`);
     } catch (error) {
-      console.error(`Error releasing booking ${booking.id}:`, error);
+      // releaseAt stays null, so the next run tries this booking again
+      console.error(`Error releasing booking ${booking.id}, will retry:`, error);
     }
+  }
+}
+
+const roomCleanupCron = cron.schedule("* * * * *", async () => {
+  // runs every minute
+  console.log("Running cron job : Release expired bookings...");
+  try {
+    await releaseExpiredBookings();
+  } catch (error) {
+    // e.g. the database is unreachable; the next run starts over
+    console.error("Release expired bookings run failed:", error);
   }
 });
 

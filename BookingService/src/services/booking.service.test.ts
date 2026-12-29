@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Everything the service talks to (MySQL via Prisma, Redis, HotelService) is replaced,
 // so these tests check the service's own decisions.
-const tx = {};
+const tx = { booking: { findUnique: vi.fn() } };
 vi.mock("../prisma/client", () => ({
   default: {
     $transaction: vi.fn(async (fn: (t: unknown) => unknown) => fn(tx)),
@@ -12,7 +12,7 @@ vi.mock("../prisma/client", () => ({
 vi.mock("../repositories/booking.repository", () => ({
   cancelBooking: vi.fn(async () => ({})),
   checkBookingCreatorAndCurrentUserIsSame: vi.fn(),
-  confirmBooking: vi.fn(),
+  confirmPendingBooking: vi.fn(),
   createBooking: vi.fn(async () => ({ id: 11 })),
   createIdempotencyKey: vi.fn(),
   finalizeIdempotencyKey: vi.fn(),
@@ -41,7 +41,7 @@ import { ExecutionError } from "redlock";
 import {
   cancelBooking,
   checkBookingCreatorAndCurrentUserIsSame,
-  confirmBooking,
+  confirmPendingBooking,
   createBooking,
   finalizeIdempotencyKey,
   getIdemPotencyKeyWithLock,
@@ -57,7 +57,7 @@ describe("confirmBookingService", () => {
     vi.clearAllMocks();
     vi.mocked(getIdemPotencyKeyWithLock).mockResolvedValue(pendingKey as never);
     vi.mocked(checkBookingCreatorAndCurrentUserIsSame).mockResolvedValue(true);
-    vi.mocked(confirmBooking).mockResolvedValue({ id: 11, status: "CONFIRMED" } as never);
+    vi.mocked(confirmPendingBooking).mockResolvedValue({ id: 11, status: "CONFIRMED" } as never);
   });
 
   it("confirms the owner's booking", async () => {
@@ -73,7 +73,7 @@ describe("confirmBookingService", () => {
     vi.mocked(checkBookingCreatorAndCurrentUserIsSame).mockResolvedValue(false);
 
     await expect(confirmBookingService(key, "8")).rejects.toMatchObject({ statusCode: 403 });
-    expect(confirmBooking).not.toHaveBeenCalled();
+    expect(confirmPendingBooking).not.toHaveBeenCalled();
     expect(axios.post).not.toHaveBeenCalled();
   });
 
@@ -94,24 +94,44 @@ describe("confirmBookingService", () => {
     expect(axios.post).not.toHaveBeenCalled();
   });
 
-  it("releases the rooms and reports the failure when the confirmation write fails", async () => {
-    const failure = new Error("db down");
-    vi.mocked(confirmBooking).mockRejectedValue(failure);
+  it.each([
+    ["expired by the cleanup job", { status: "EXPIRED" }, /expired/],
+    ["cancelled", { status: "CANCELLED" }, /cancelled/],
+    ["already confirmed", { status: "CONFIRMED" }, /confirmed/],
+    ["still pending but past its expiry", { status: "PENDING" }, /expired, please book again/],
+  ])("refuses a booking that is %s with 409, and releases nothing", async (_, booking, message) => {
+    vi.mocked(confirmPendingBooking).mockResolvedValue(null);
+    tx.booking.findUnique.mockResolvedValue({ id: 11, ...booking });
 
-    await expect(confirmBookingService(key, "7")).rejects.toBe(failure);
-    expect(axios.post).toHaveBeenCalledWith(
-      expect.stringContaining("/rooms/release"),
-      { bookingId: 11 },
-      { headers: { "X-Internal-Token": "internal-token-for-tests" } },
-    );
+    await expect(confirmBookingService(key, "7")).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringMatching(message),
+    });
+    expect(finalizeIdempotencyKey).not.toHaveBeenCalled();
+    expect(axios.post).not.toHaveBeenCalled();
   });
 
-  it("still reports the original failure when the release also fails", async () => {
+  it("asks to confirm only a pending, unexpired booking", async () => {
+    await confirmBookingService(key, "7");
+    expect(confirmPendingBooking).toHaveBeenCalledWith(tx, 11, expect.any(Date));
+  });
+
+  it("reports a failed confirmation write and keeps the rooms reserved for a retry", async () => {
     const failure = new Error("db down");
-    vi.mocked(confirmBooking).mockRejectedValue(failure);
-    vi.mocked(axios.post).mockRejectedValue(new Error("hotel service down"));
+    vi.mocked(confirmPendingBooking).mockRejectedValueOnce(failure);
 
     await expect(confirmBookingService(key, "7")).rejects.toBe(failure);
+    expect(finalizeIdempotencyKey).not.toHaveBeenCalled();
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  it("keeps the rooms reserved when finalizing the key fails", async () => {
+    // The transaction rolls the booking back to PENDING, so its rooms must stay held
+    const failure = new Error("db down");
+    vi.mocked(finalizeIdempotencyKey).mockRejectedValueOnce(failure);
+
+    await expect(confirmBookingService(key, "7")).rejects.toBe(failure);
+    expect(axios.post).not.toHaveBeenCalled();
   });
 });
 

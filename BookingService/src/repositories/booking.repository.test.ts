@@ -6,6 +6,7 @@ vi.mock("../prisma/client", () => ({ default: {} }));
 
 import {
   checkBookingCreatorAndCurrentUserIsSame,
+  confirmPendingBooking,
   getIdemPotencyKeyWithLock,
 } from "./booking.repository";
 
@@ -16,6 +17,7 @@ const attacks = ["x' OR '1'='1", "' UNION SELECT * FROM booking -- ", `${key}' O
 const tx = {
   $queryRaw: vi.fn(),
   idempotencyKey: { findUnique: vi.fn() },
+  booking: { updateMany: vi.fn(), findUnique: vi.fn() },
 };
 const client = tx as never;
 
@@ -78,5 +80,30 @@ describe("checkBookingCreatorAndCurrentUserIsSame", () => {
       checkBookingCreatorAndCurrentUserIsSame(client, attack, "7"),
     ).rejects.toMatchObject({ statusCode: 400 });
     expect(tx.idempotencyKey.findUnique).not.toHaveBeenCalled();
+  });
+});
+
+describe("confirmPendingBooking", () => {
+  const now = new Date("2027-01-10T10:00:00Z");
+
+  it("confirms only a PENDING booking that has not expired, in one UPDATE", async () => {
+    tx.booking.updateMany.mockResolvedValue({ count: 1 });
+    tx.booking.findUnique.mockResolvedValue({ id: 11, status: "CONFIRMED" });
+
+    await expect(confirmPendingBooking(client, 11, now)).resolves.toEqual({
+      id: 11,
+      status: "CONFIRMED",
+    });
+    expect(tx.booking.updateMany).toHaveBeenCalledWith({
+      where: { id: 11, status: "PENDING", expiredAt: { gt: now } },
+      data: { status: "CONFIRMED" },
+    });
+  });
+
+  it("returns null when no row matched (expired, cancelled or already confirmed)", async () => {
+    tx.booking.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(confirmPendingBooking(client, 11, now)).resolves.toBeNull();
+    expect(tx.booking.findUnique).not.toHaveBeenCalled();
   });
 });
