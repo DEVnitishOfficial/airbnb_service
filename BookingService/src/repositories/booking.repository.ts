@@ -55,16 +55,26 @@ export async function getBookingById(bookingId: number) {
   return booking;
 }
 
-export async function confirmBooking(tx: Prisma.TransactionClient, bookingId: number) {
-  const booking = await tx.booking.update({
-    where: {
-      id: bookingId,
-    },
-    data: {
-      status: "CONFIRMED",
-    },
+/**
+ * Confirms the booking only if it is still PENDING and not yet expired, and
+ * returns it; returns null when it is not confirmable. The conditions are part
+ * of the UPDATE, so this cannot race with the cleanup cron expiring the same
+ * booking: MySQL applies the two updates one after the other, and the second
+ * matches no row.
+ */
+export async function confirmPendingBooking(
+  tx: Prisma.TransactionClient,
+  bookingId: number,
+  now: Date,
+) {
+  const { count } = await tx.booking.updateMany({
+    where: { id: bookingId, status: "PENDING", expiredAt: { gt: now } },
+    data: { status: "CONFIRMED" },
   });
-  return booking;
+  if (count === 0) {
+    return null;
+  }
+  return await tx.booking.findUnique({ where: { id: bookingId } });
 }
 
 export async function cancelBooking(bookingId: number) {

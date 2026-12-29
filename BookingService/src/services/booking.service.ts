@@ -2,7 +2,7 @@ import { CreateBookingDTO } from "../dto/booking.dto";
 import {
   cancelBooking,
   checkBookingCreatorAndCurrentUserIsSame,
-  confirmBooking,
+  confirmPendingBooking,
   createBooking,
   createIdempotencyKey,
   finalizeIdempotencyKey,
@@ -23,7 +23,7 @@ import {
   selectStayRooms,
 } from "../utils/helpers/bookingAmount";
 import PrismaClient from "../prisma/client";
-import { BookingStatus } from "@prisma/client";
+import { BookingStatus, Prisma } from "@prisma/client";
 import { serverConfig } from "../config";
 import { redlock } from "../config/redis.config";
 import { getAvailableRooms, updateBookingIdToRoom } from "../api/hotel.api";
@@ -194,10 +194,12 @@ export async function confirmBookingService(idempotencyKey: string, currentUserI
       throw new ForbiddenError("You are not authorized to confirm this booking");
     }
 
+    let booking;
     try {
-      const booking = await confirmBooking(tx, idempotencyKeyData.bookingId);
-      await finalizeIdempotencyKey(tx, idempotencyKey);
-      return booking;
+      booking = await confirmPendingBooking(tx, idempotencyKeyData.bookingId, new Date());
+      if (booking) {
+        await finalizeIdempotencyKey(tx, idempotencyKey);
+      }
     } catch (error) {
       // The owner's confirmation failed: free the rooms, then rethrow so the
       // transaction rolls back and the caller sees the failure.
@@ -213,5 +215,26 @@ export async function confirmBookingService(idempotencyKey: string, currentUserI
       }
       throw error;
     }
+
+    if (!booking) {
+      // Not a failure to recover from: the booking was not PENDING or had
+      // expired. Its rooms are not ours to release (the cron frees an expired
+      // booking's rooms), so only the reason goes back to the caller.
+      throw await whyNotConfirmable(tx, idempotencyKeyData.bookingId);
+    }
+    return booking;
   });
+}
+
+async function whyNotConfirmable(tx: Prisma.TransactionClient, bookingId: number) {
+  const booking = await tx.booking.findUnique({ where: { id: bookingId } });
+  if (!booking) {
+    return new NotFoundError("Booking not found");
+  }
+  if (booking.status !== "PENDING") {
+    return new ConflictError(
+      `This booking is ${booking.status.toLowerCase()} and can no longer be confirmed`,
+    );
+  }
+  return new ConflictError("This booking has expired, please book again");
 }
