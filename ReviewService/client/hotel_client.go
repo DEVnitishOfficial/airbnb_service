@@ -3,11 +3,18 @@ package clients
 import (
 	"ReviewService/servicetoken"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 )
+
+// RequestTimeout bounds every call to HotelService. Without it, a HotelService
+// that accepts the connection but never answers would hang the rating job,
+// which holds a database transaction and the aggregation lock meanwhile.
+const RequestTimeout = 10 * time.Second
 
 type HotelClient struct {
 	BaseURL       string
@@ -18,7 +25,7 @@ type HotelClient struct {
 func NewHotelClient(baseURL string, internalToken string) *HotelClient {
 	return &HotelClient{
 		BaseURL:       baseURL,
-		HttpClient:    &http.Client{},
+		HttpClient:    &http.Client{Timeout: RequestTimeout},
 		internalToken: internalToken,
 	}
 }
@@ -28,14 +35,15 @@ type HotelRating struct {
 	RatingCount int64       `json:"ratingCount"`
 }
 
-// GetHotelRating fetches the current rating and rating_count for a given hotel ID
-func (c *HotelClient) GetHotelRating(hotelID int64) (*HotelRating, error) {
+// GetHotelRating fetches the current rating and rating_count for a given hotel ID.
+// The request also ends when ctx is cancelled.
+func (c *HotelClient) GetHotelRating(ctx context.Context, hotelID int64) (*HotelRating, error) {
 
 	url := fmt.Sprintf("%s/hotels/id/%d", c.BaseURL, hotelID)
 
 	fmt.Println("Fetching hotel rating from URL:", url)
 
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("build hotel rating request: %w", err)
 	}
@@ -66,8 +74,9 @@ func (c *HotelClient) GetHotelRating(hotelID int64) (*HotelRating, error) {
 
 // UpdateHotelRating sets the hotel's average rating and rating count through
 // HotelService's internal rating route. The public hotel update no longer
-// accepts rating fields, and the gateway does not expose this route.
-func (c *HotelClient) UpdateHotelRating(hotelID int64, rating float64, count int64) error {
+// accepts rating fields, and the gateway does not expose this route. The
+// request also ends when ctx is cancelled.
+func (c *HotelClient) UpdateHotelRating(ctx context.Context, hotelID int64, rating float64, count int64) error {
 	url := fmt.Sprintf("%s/hotels/%d/rating", c.BaseURL, hotelID)
 
 	fmt.Println("Updating hotel rating at URL:", url)
@@ -76,9 +85,15 @@ func (c *HotelClient) UpdateHotelRating(hotelID int64, rating float64, count int
 		"rating":      rating,
 		"ratingCount": count,
 	}
-	body, _ := json.Marshal(payload)
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("encode hotel rating: %w", err)
+	}
 
-	req, _ := http.NewRequest(http.MethodPut, url, bytes.NewBuffer(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewBuffer(body))
+	if err != nil {
+		return fmt.Errorf("build hotel rating request: %w", err)
+	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(servicetoken.Header, c.internalToken)
 

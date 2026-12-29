@@ -70,7 +70,7 @@ func (s *ReviewBatchProcessorImpl) ProcessPendingRatings(ctx context.Context) er
 			continue
 		}
 
-		hotelData, err := s.hotelClient.GetHotelRating(a.HotelID)
+		hotelData, err := s.hotelClient.GetHotelRating(ctx, a.HotelID)
 		if err != nil {
 			tx.Rollback()
 			log.Printf("hotel fetch failed for %d: %v", a.HotelID, err)
@@ -87,7 +87,7 @@ func (s *ReviewBatchProcessorImpl) ProcessPendingRatings(ctx context.Context) er
 		// This ensures that larger counts have more influence on the new average.
 		newAvg := ((oldAvg * float64(oldCnt)) + a.Sum) / float64(newCount)
 
-		if err := s.hotelClient.UpdateHotelRating(a.HotelID, newAvg, newCount); err != nil {
+		if err := s.hotelClient.UpdateHotelRating(ctx, a.HotelID, newAvg, newCount); err != nil {
 			tx.Rollback()
 			log.Printf("hotel update failed for %d: %v", a.HotelID, err)
 			continue
