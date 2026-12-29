@@ -28,6 +28,7 @@ import { serverConfig } from "../config";
 import { redlock } from "../config/redis.config";
 import { getAvailableRooms, updateBookingIdToRoom } from "../api/hotel.api";
 import axios from "axios";
+import { internalHeaders } from "../api/internalHeaders";
 import { ExecutionError } from "redlock";
 
 // Bookings that still hold, or may hold, their rooms
@@ -202,9 +203,11 @@ export async function confirmBookingService(idempotencyKey: string, currentUserI
       // transaction rolls back and the caller sees the failure.
       console.log("error in confirming booking : ", error);
       try {
-        await axios.post("http://localhost:3001/api/v1/rooms/release", {
-          bookingId: idempotencyKeyData.bookingId,
-        });
+        await axios.post(
+          "http://localhost:3001/api/v1/rooms/release",
+          { bookingId: idempotencyKeyData.bookingId },
+          { headers: internalHeaders() },
+        );
       } catch (releaseError) {
         console.log("failed to release rooms after a failed confirmation: ", releaseError);
       }

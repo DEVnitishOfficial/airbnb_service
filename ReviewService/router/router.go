@@ -2,6 +2,7 @@ package router
 
 import (
 	"ReviewService/controllers"
+	"ReviewService/middlewares"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -11,7 +12,9 @@ type Router interface {
 	Register(r chi.Router)
 }
 
-func SetupRouter(ReviewRouter Router) *chi.Mux {
+// SetupRouter serves /ping openly and every other route only to callers that
+// present internalToken: the gateway, or another service.
+func SetupRouter(internalToken string, ReviewRouter Router) *chi.Mux {
 
 	chiRouter := chi.NewRouter()
 
@@ -22,7 +25,10 @@ func SetupRouter(ReviewRouter Router) *chi.Mux {
 
 	chiRouter.Get("/ping", controllers.PingHandler)
 
-	ReviewRouter.Register(chiRouter)
+	chiRouter.Group(func(r chi.Router) {
+		r.Use(middlewares.RequireInternalToken(internalToken))
+		ReviewRouter.Register(r)
+	})
 
 	return chiRouter
 

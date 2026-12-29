@@ -80,11 +80,13 @@ func DefaultServices() []Service {
 }
 
 // NewGatewayRouter forwards each listed route to its service after checking
-// the token and roles. Unlisted paths and methods get 404.
-func NewGatewayRouter(auth *middlewares.Authenticator, services []Service) http.Handler {
+// the token and roles. Unlisted paths and methods get 404. internalToken is
+// attached to every forwarded request, so the services can reject callers
+// that did not come through the gateway.
+func NewGatewayRouter(auth *middlewares.Authenticator, services []Service, internalToken string) http.Handler {
 	r := chi.NewRouter()
 	for _, svc := range services {
-		proxy := utils.ProxyToService(svc.Target, svc.Prefix)
+		proxy := utils.ProxyToService(svc.Target, svc.Prefix, internalToken)
 		r.Route(svc.Prefix, func(sr chi.Router) {
 			// The path is validated first, then one trailing slash is dropped:
 			// "/hotels/" reaches the same route (and the same role check) as

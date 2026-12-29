@@ -24,7 +24,9 @@ vi.mock("../api/hotel.api", () => ({
 }));
 const lock = { release: vi.fn(async () => ({})) };
 vi.mock("../config/redis.config", () => ({ redlock: { acquire: vi.fn(async () => lock) } }));
-vi.mock("../config", () => ({ serverConfig: { LOCK_TTL: 1000 } }));
+vi.mock("../config", () => ({
+  serverConfig: { LOCK_TTL: 1000, INTERNAL_SERVICE_TOKEN: "internal-token-for-tests" },
+}));
 vi.mock("axios", () => ({
   default: {
     post: vi.fn(),
@@ -97,9 +99,11 @@ describe("confirmBookingService", () => {
     vi.mocked(confirmBooking).mockRejectedValue(failure);
 
     await expect(confirmBookingService(key, "7")).rejects.toBe(failure);
-    expect(axios.post).toHaveBeenCalledWith(expect.stringContaining("/rooms/release"), {
-      bookingId: 11,
-    });
+    expect(axios.post).toHaveBeenCalledWith(
+      expect.stringContaining("/rooms/release"),
+      { bookingId: 11 },
+      { headers: { "X-Internal-Token": "internal-token-for-tests" } },
+    );
   });
 
   it("still reports the original failure when the release also fails", async () => {

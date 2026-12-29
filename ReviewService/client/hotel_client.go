@@ -1,6 +1,7 @@
 package clients
 
 import (
+	"ReviewService/servicetoken"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -9,14 +10,16 @@ import (
 )
 
 type HotelClient struct {
-	BaseURL    string
-	HttpClient *http.Client
+	BaseURL       string
+	HttpClient    *http.Client
+	internalToken string // HotelService rejects calls without it
 }
 
-func NewHotelClient(baseURL string) *HotelClient {
+func NewHotelClient(baseURL string, internalToken string) *HotelClient {
 	return &HotelClient{
-		BaseURL:    baseURL,
-		HttpClient: &http.Client{},
+		BaseURL:       baseURL,
+		HttpClient:    &http.Client{},
+		internalToken: internalToken,
 	}
 }
 
@@ -32,7 +35,13 @@ func (c *HotelClient) GetHotelRating(hotelID int64) (*HotelRating, error) {
 
 	fmt.Println("Fetching hotel rating from URL:", url)
 
-	resp, err := c.HttpClient.Get(url)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("build hotel rating request: %w", err)
+	}
+	req.Header.Set(servicetoken.Header, c.internalToken)
+
+	resp, err := c.HttpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("get hotel rating: %w", err)
 	}
@@ -69,6 +78,7 @@ func (c *HotelClient) UpdateHotelRating(hotelID int64, rating float64, count int
 
 	req, _ := http.NewRequest(http.MethodPut, url, bytes.NewBuffer(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(servicetoken.Header, c.internalToken)
 
 	resp, err := c.HttpClient.Do(req)
 	if err != nil {

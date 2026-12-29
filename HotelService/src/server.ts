@@ -5,13 +5,21 @@ import v2Router from "./routers/v2/index.router";
 import { genericErrorHandler } from "./middlewares/error.middleware";
 import logger from "./config/logger.config";
 import { attachCorrelationIdMiddleware } from "./middlewares/correlation.middleware";
+import { assertInternalToken, requireInternalToken } from "./middlewares/internalToken.middleware";
 import sequelize from "./db/models/sequelize";
 import { setupRoomGenerationWorker } from "./processors/roomGeneration.processors";
 import { startRoomSchedulerCronJob } from "./scheduler/roomScheduler";
 // Side-effect import: loading this module starts the ES indexing worker
 import "./processors/hotelIndex.processor";
 
+// Refuse to start without the internal token rather than run unprotected
+const internalToken = assertInternalToken(serverConfig.INTERNAL_SERVICE_TOKEN);
+
 const app = express();
+
+// Before anything else: a request that did not come through the gateway (or
+// from another service) is rejected without being parsed or routed.
+app.use(requireInternalToken(internalToken));
 app.use(express.json());
 
 app.use(attachCorrelationIdMiddleware);

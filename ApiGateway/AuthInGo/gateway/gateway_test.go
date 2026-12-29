@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"AuthInGo/middlewares"
+	"AuthInGo/servicetoken"
 	"AuthInGo/token"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,8 @@ const (
 	plainUserID = 1
 	adminUserID = 2
 )
+
+var internalToken = strings.Repeat("i", servicetoken.MinLength)
 
 // rolesByUser gives user 1 the "user" role and user 2 "user" and "admin".
 type rolesByUser struct{}
@@ -105,7 +108,7 @@ func newFixture(t *testing.T) *fixture {
 
 	auth := middlewares.NewAuthenticator(tokens, rolesByUser{})
 	return &fixture{
-		gateway:    NewGatewayRouter(auth, services),
+		gateway:    NewGatewayRouter(auth, services, internalToken),
 		hotel:      hotel,
 		userToken:  userToken,
 		adminToken: adminToken,
@@ -136,6 +139,9 @@ func TestAllowedRouteIsForwardedWithPrefixStripped(t *testing.T) {
 	}
 	if id := got.Header.Get("X-User-ID"); id != "1" {
 		t.Fatalf("X-User-ID = %q, want 1", id)
+	}
+	if tok := got.Header.Get(servicetoken.Header); tok != internalToken {
+		t.Fatalf("%s = %q, want the gateway's internal token", servicetoken.Header, tok)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"AuthInGo/middlewares"
 	"AuthInGo/router"
 	service "AuthInGo/services"
+	"AuthInGo/servicetoken"
 	"AuthInGo/token"
 	"fmt"
 	"net/http"
@@ -44,6 +45,13 @@ func (app *Application) Run() error {
 	tokens, err := token.NewManagerFromEnv()
 	if err != nil {
 		return fmt.Errorf("token config: %w", err)
+	}
+
+	// The services reject requests without the internal token, so a gateway
+	// without one could forward nothing: refuse to start instead.
+	internalToken, err := servicetoken.FromEnv()
+	if err != nil {
+		return fmt.Errorf("service token config: %w", err)
 	}
 
 	db, err := dbConfig.SetupDB()
@@ -85,7 +93,7 @@ func (app *Application) Run() error {
 	server := &http.Server{
 		// below is the configuration of the server
 		Addr:         app.Config.Addr,
-		Handler:      router.SetUpRouter(auth, uRouter, rRouter, pRouter, rpRouter, urRouter),
+		Handler:      router.SetUpRouter(auth, internalToken, uRouter, rRouter, pRouter, rpRouter, urRouter),
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
 	}

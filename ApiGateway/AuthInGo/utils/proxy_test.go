@@ -2,6 +2,7 @@ package utils
 
 import (
 	"AuthInGo/requestctx"
+	"AuthInGo/servicetoken"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,13 +12,18 @@ import (
 // backend received.
 func proxyThrough(t *testing.T, req *http.Request) http.Header {
 	t.Helper()
+	return proxyThroughWithToken(t, req, "")
+}
+
+func proxyThroughWithToken(t *testing.T, req *http.Request, internalToken string) http.Header {
+	t.Helper()
 	var got http.Header
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r.Header.Clone()
 	}))
 	t.Cleanup(backend.Close)
 
-	ProxyToService(backend.URL, "/svc")(httptest.NewRecorder(), req)
+	ProxyToService(backend.URL, "/svc", internalToken)(httptest.NewRecorder(), req)
 	if got == nil {
 		t.Fatal("backend was not called")
 	}
@@ -41,5 +47,26 @@ func TestClientUserIDIsDroppedWithoutTokenUser(t *testing.T) {
 
 	if got := proxyThrough(t, req).Values("X-User-ID"); len(got) != 0 {
 		t.Fatalf("backend X-User-ID = %v, want none", got)
+	}
+}
+
+func TestInternalTokenIsSetForOwnServices(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/svc/things", nil)
+	req.Header.Set(servicetoken.Header, "forged-by-client")
+
+	got := proxyThroughWithToken(t, req, "the-real-internal-token")
+	if v := got.Values(servicetoken.Header); len(v) != 1 || v[0] != "the-real-internal-token" {
+		t.Fatalf("backend %s = %v, want only the gateway's token", servicetoken.Header, v)
+	}
+}
+
+func TestInternalTokenNeverReachesThirdParties(t *testing.T) {
+	// A third-party target is proxied with no token: a client-sent value is
+	// dropped and nothing is added.
+	req := httptest.NewRequest(http.MethodGet, "/svc/things", nil)
+	req.Header.Set(servicetoken.Header, "forged-by-client")
+
+	if v := proxyThrough(t, req).Values(servicetoken.Header); len(v) != 0 {
+		t.Fatalf("backend %s = %v, want none", servicetoken.Header, v)
 	}
 }

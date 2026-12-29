@@ -2,6 +2,7 @@ package utils
 
 import (
 	"AuthInGo/requestctx"
+	"AuthInGo/servicetoken"
 	"fmt"
 	"net/http"
 	"net/http/httputil"
@@ -9,7 +10,10 @@ import (
 	"strings"
 )
 
-func ProxyToService(targetBaseUrl string, pathPrefix string) http.HandlerFunc {
+// ProxyToService forwards requests to targetBaseUrl with pathPrefix removed.
+// internalToken is the shared service token: pass it only for our own
+// services, and "" for a third-party target, which must never receive it.
+func ProxyToService(targetBaseUrl string, pathPrefix string, internalToken string) http.HandlerFunc {
 
 	target, err := url.Parse(targetBaseUrl)
 
@@ -41,6 +45,14 @@ func ProxyToService(targetBaseUrl string, pathPrefix string) http.HandlerFunc {
 		r.Header.Del("X-User-ID")
 		if userId, ok := requestctx.UserID(r.Context()); ok {
 			r.Header.Set("X-User-ID", userId)
+		}
+
+		// Services accept a request only with the internal token. A client's
+		// copy is always dropped, and the real one is added only for our own
+		// services, so the secret never leaves the system.
+		r.Header.Del(servicetoken.Header)
+		if internalToken != "" {
+			r.Header.Set(servicetoken.Header, internalToken)
 		}
 
 	}

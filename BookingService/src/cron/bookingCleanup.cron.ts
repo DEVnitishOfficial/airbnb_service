@@ -1,6 +1,7 @@
 import cron from "node-cron";
 import { PrismaClient } from "@prisma/client";
 import axios from "axios";
+import { internalHeaders } from "../api/internalHeaders";
 
 const prisma = new PrismaClient();
 const RELEASE_UNCONFIMED_BOOKINGS_URL =
@@ -32,9 +33,11 @@ const roomCleanupCron = cron.schedule("* * * * *", async () => {
       });
 
       // 2. calling HotelService to free the rooms associated with this booking
-      await axios.post(RELEASE_UNCONFIMED_BOOKINGS_URL, {
-        bookingId: booking.id,
-      });
+      await axios.post(
+        RELEASE_UNCONFIMED_BOOKINGS_URL,
+        { bookingId: booking.id },
+        { headers: internalHeaders() },
+      );
 
       console.log(`Booking ${booking.id} expired & rooms released.`);
     } catch (error) {
