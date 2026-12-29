@@ -89,7 +89,7 @@ func newTestRouter(t *testing.T) (*chi.Mux, string) {
 		t.Fatal(err)
 	}
 	auth := middlewares.NewAuthenticator(tokens, userOnlyRoles{})
-	mux := SetUpRouter(auth,
+	mux := SetUpRouter(auth, "",
 		NewUserRouter(*controllers.NewUserController(nil), auth),
 		NewRoleRouter(*controllers.NewRoleController(nil), auth),
 		NewPermissionRouter(*controllers.NewPermissionController(nil), auth),

@@ -15,7 +15,7 @@ type Router interface {
 }
 
 // here *chi.Mux is the return type of the chi router
-func SetUpRouter(auth *middlewares.Authenticator, UserRouter Router, RoleRouter Router, PermissionRouter Router, RolePermissionRouter Router, UserRoleRouter Router) *chi.Mux {
+func SetUpRouter(auth *middlewares.Authenticator, internalToken string, UserRouter Router, RoleRouter Router, PermissionRouter Router, RolePermissionRouter Router, UserRoleRouter Router) *chi.Mux {
 	chiRouter := chi.NewRouter()
 
 	chiRouter.Use(middleware.Logger)
@@ -23,7 +23,8 @@ func SetUpRouter(auth *middlewares.Authenticator, UserRouter Router, RoleRouter 
 
 	chiRouter.Use(middlewares.RateLimitMiddleware)
 	chiRouter.Use(middlewares.RequestLogger)
-	chiRouter.HandleFunc("/fakestoreService/*", utils.ProxyToService("http://fakestoreapi.in/", "/fakestoreService"))
+	// A third-party API: proxied without the internal token, which must stay inside the system
+	chiRouter.HandleFunc("/fakestoreService/*", utils.ProxyToService("http://fakestoreapi.in/", "/fakestoreService", ""))
 	chiRouter.Get("/ping", controllers.PingHandler)
 
 	UserRouter.Register(chiRouter)
@@ -32,7 +33,7 @@ func SetUpRouter(auth *middlewares.Authenticator, UserRouter Router, RoleRouter 
 	RolePermissionRouter.Register(chiRouter)
 	UserRoleRouter.Register(chiRouter)
 
-	chiRouter.Mount("/", gateway.NewGatewayRouter(auth, gateway.DefaultServices()))
+	chiRouter.Mount("/", gateway.NewGatewayRouter(auth, gateway.DefaultServices(), internalToken))
 
 	return chiRouter
 }

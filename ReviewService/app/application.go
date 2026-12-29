@@ -11,6 +11,7 @@ import (
 	repo "ReviewService/db/repositories"
 	"ReviewService/router"
 	"ReviewService/services"
+	"ReviewService/servicetoken"
 	"fmt"
 	"net/http"
 	"time"
@@ -44,6 +45,13 @@ func NewApplication(cfg Config) *Application {
 
 func (app *Application) Run() error {
 
+	// Refuse to start without the internal token rather than serve the
+	// review routes to anyone who can reach this port.
+	internalToken, err := servicetoken.FromEnv()
+	if err != nil {
+		return fmt.Errorf("service token config: %w", err)
+	}
+
 	db, err := dbConfig.SetupDB()
 
 	if err != nil {
@@ -58,7 +66,7 @@ func (app *Application) Run() error {
 
 	server := &http.Server{
 		Addr:         app.Config.Addr,
-		Handler:      router.SetupRouter(rRouter),
+		Handler:      router.SetupRouter(internalToken, rRouter),
 		ReadTimeout:  10 * time.Second, // Set read timeout to 10 seconds
 		WriteTimeout: 10 * time.Second, // Set write timeout to 10 seconds
 	}
@@ -67,7 +75,7 @@ func (app *Application) Run() error {
 
 	// Create dependent services
 	repository := repo.NewReviewRepositoryAggRating(db)
-	hotelClient := clients.NewHotelClient(env.GetString("HOTEL_SERVICE_URL", "http://localhost:3005/api/v1"))
+	hotelClient := clients.NewHotelClient(env.GetString("HOTEL_SERVICE_URL", "http://localhost:3005/api/v1"), internalToken)
 	svc := services.NewReviewBatchProcessor(db, repository, hotelClient)
 
 	// Start cron

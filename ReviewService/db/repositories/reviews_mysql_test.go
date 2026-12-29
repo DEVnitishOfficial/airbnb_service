@@ -12,6 +12,7 @@ import (
 	repo "ReviewService/db/repositories"
 	"ReviewService/router"
 	"ReviewService/services"
+	"ReviewService/servicetoken"
 	"context"
 	"database/sql"
 	"errors"
@@ -159,13 +160,15 @@ func TestRoutesAgainstMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := router.SetupRouter(router.NewReviewRouter(controllers.NewReviewController(services.NewReviewService(r))))
+	internalToken := strings.Repeat("i", servicetoken.MinLength)
+	app := router.SetupRouter(internalToken, router.NewReviewRouter(controllers.NewReviewController(services.NewReviewService(r))))
 	target := fmt.Sprintf("/reviews/%d", review.Id)
 
 	send := func(method string, user int64, body string) int {
 		req := httptest.NewRequest(method, target, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-User-ID", fmt.Sprint(user))
+		req.Header.Set(servicetoken.Header, internalToken)
 		rec := httptest.NewRecorder()
 		app.ServeHTTP(rec, req)
 		return rec.Code

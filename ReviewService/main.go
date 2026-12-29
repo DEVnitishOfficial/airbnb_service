@@ -14,5 +14,8 @@ func main() {
 	cfg := app.NewConfig()
 	application := app.NewApplication(cfg)
 
-	application.Run()
+	// A startup failure (bad config, no database) must exit non-zero, not silently
+	if err := application.Run(); err != nil {
+		log.Fatal(err)
+	}
 }

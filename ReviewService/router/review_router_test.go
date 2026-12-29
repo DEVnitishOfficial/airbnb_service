@@ -5,6 +5,7 @@ import (
 	db "ReviewService/db/repositories"
 	"ReviewService/models"
 	"ReviewService/services"
+	"ReviewService/servicetoken"
 	"context"
 	"database/sql"
 	"net/http"
@@ -66,6 +67,8 @@ func (f *fakeRepo) GetByUserId(int64) ([]*models.Review, error)    { return nil,
 func (f *fakeRepo) GetByHotelId(int64) ([]*models.Review, error)   { return nil, nil }
 func (f *fakeRepo) GetByBookingId(int64) ([]*models.Review, error) { return nil, nil }
 
+var testInternalToken = strings.Repeat("i", servicetoken.MinLength)
+
 const (
 	author   = "7"
 	stranger = "8"
@@ -76,12 +79,13 @@ const (
 func newApp() (http.Handler, *fakeRepo) {
 	repo := newFakeRepo(&models.Review{Id: 1, UserId: 7, BookingId: 3, HotelId: 4, Comment: "nice", Rating: 4})
 	rc := controllers.NewReviewController(services.NewReviewService(repo))
-	return SetupRouter(NewReviewRouter(rc)), repo
+	return SetupRouter(testInternalToken, NewReviewRouter(rc)), repo
 }
 
 func send(h http.Handler, method, target, userID, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(servicetoken.Header, testInternalToken)
 	if userID != "" {
 		req.Header.Set("X-User-ID", userID)
 	}
@@ -174,5 +178,34 @@ func TestReadsStayOpenWithoutGatewayUser(t *testing.T) {
 	app, _ := newApp()
 	if rec := send(app, http.MethodGet, "/reviews/1", "", ""); rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+}
+
+func TestEveryReviewRouteNeedsTheInternalToken(t *testing.T) {
+	app, _ := newApp()
+	for _, rt := range []struct{ method, target string }{
+		{http.MethodGet, "/reviews"},
+		{http.MethodGet, "/reviews/1"},
+		{http.MethodPost, "/reviews"},
+		{http.MethodPut, "/reviews/1"},
+		{http.MethodDelete, "/reviews/1"},
+	} {
+		// A direct caller can forge X-User-ID, but not the internal token
+		req := httptest.NewRequest(rt.method, rt.target, strings.NewReader(newReview))
+		req.Header.Set("X-User-ID", author)
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s without the token: %d, want 401", rt.method, rt.target, rec.Code)
+		}
+	}
+}
+
+func TestPingStaysOpen(t *testing.T) {
+	app, _ := newApp()
+	rec := httptest.NewRecorder()
+	app.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ping", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /ping without the token: %d, want 200", rec.Code)
 	}
 }

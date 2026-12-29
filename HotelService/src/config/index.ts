@@ -5,6 +5,7 @@ type ServerConfig = {
   REDIS_HOST: string;
   REDIS_PORT: number;
   ROOM_CRON: string;
+  INTERNAL_SERVICE_TOKEN: string;
 };
 
 type DBconfig = {
@@ -28,6 +29,8 @@ export const serverConfig: ServerConfig = {
   REDIS_PORT: Number(process.env.REDIS_PORT) || 6379,
   //  ROOM_CRON: process.env.ROOM_CRON || '0 2 * * *', // Run the job every day at 2:00 AM.
   ROOM_CRON: process.env.ROOM_CRON || "* * * * *", // Run the job every minute.
+  // Shared with the gateway and the other services; checked at startup in server.ts
+  INTERNAL_SERVICE_TOKEN: process.env.INTERNAL_SERVICE_TOKEN ?? "",
 };
 
 export const dbConfig: DBconfig = {
