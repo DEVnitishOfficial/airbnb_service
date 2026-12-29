@@ -51,6 +51,23 @@ describe("booking routes take the caller from X-User-ID", () => {
     expect(res.status).toBe(201);
   });
 
+  it.each([
+    ["a stay over the night limit", "2027-01-01", "9999-12-31"],
+    ["check-out before check-in", "2027-01-12", "2027-01-10"],
+    ["an invalid date", "not-a-date", "2027-01-12"],
+  ])(
+    "rejects %s at the boundary, before the service runs",
+    async (_, checkInDate, checkOutDate) => {
+      const res = await request(app)
+        .post("/api/v1/booking")
+        .set("X-User-ID", "7")
+        .send({ ...booking, checkInDate, checkOutDate });
+
+      expect(res.status).toBe(400);
+      expect(createBookingService).not.toHaveBeenCalled();
+    },
+  );
+
   it("confirms as the gateway user", async () => {
     const res = await request(app).post("/api/v1/booking/confirm/key-1").set("X-User-ID", "7");
 

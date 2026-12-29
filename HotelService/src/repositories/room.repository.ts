@@ -2,6 +2,8 @@ import { CreationAttributes } from "sequelize";
 import Room from "../db/models/room";
 import BaseRepository from "./base.repository";
 import { Op } from "sequelize";
+import sequelize from "../db/models/sequelize";
+import { ConflictError } from "../utils/errors/app.error";
 
 class RoomRepository extends BaseRepository<Room> {
   constructor() {
@@ -74,17 +76,32 @@ class RoomRepository extends BaseRepository<Room> {
     });
   }
 
+  /**
+   * Assigns the rooms to the booking only if every one of them is still free.
+   * The bookingId IS NULL predicate makes the update a compare-and-set: a room
+   * another booking already holds is not matched, the count comes up short, and
+   * the transaction rolls back, so the rooms are assigned all together or not at all.
+   */
   async updateBookingIdToRooms(roomIds: number[], bookingId: number) {
-    return await this.model.update(
-      { bookingId },
-      {
-        where: {
-          id: {
-            [Op.in]: roomIds,
+    const wanted = new Set(roomIds).size;
+    return await sequelize.transaction(async (transaction) => {
+      const [affected] = await this.model.update(
+        { bookingId },
+        {
+          where: {
+            id: {
+              [Op.in]: roomIds,
+            },
+            bookingId: null,
           },
+          transaction,
         },
-      },
-    );
+      );
+      if (affected !== wanted) {
+        throw new ConflictError("One or more rooms are already booked");
+      }
+      return [affected];
+    });
   }
 
   async deleteBookingIdFromRooms(bookingId: number) {

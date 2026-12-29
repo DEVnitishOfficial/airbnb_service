@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   computeBookingAmount,
+  MAX_BOOKING_AMOUNT,
+  MAX_STAY_NIGHTS,
   normalizeStayDates,
   PricedRoom,
   selectStayRooms,
@@ -14,6 +16,18 @@ const rooms: PricedRoom[] = [
 ];
 
 describe("normalizeStayDates", () => {
+  it("accepts a stay of exactly the maximum length", () => {
+    expect(normalizeStayDates("2027-01-01", "2027-01-31").nights).toHaveLength(MAX_STAY_NIGHTS);
+  });
+
+  it("rejects one night over the maximum, and a far check-out, with 400", () => {
+    for (const checkOut of ["2027-02-01", "9999-12-31"]) {
+      expect(() => normalizeStayDates("2027-01-01", checkOut)).toThrow(
+        expect.objectContaining({ statusCode: 400 }),
+      );
+    }
+  });
+
   it("reduces the stay to whole UTC days, [checkIn, checkOut)", () => {
     const stay = normalizeStayDates("2027-01-10T12:00:00Z", "2027-01-12T12:00:00Z");
     expect(stay.checkIn.toISOString()).toBe("2027-01-10T00:00:00.000Z");
@@ -78,6 +92,21 @@ describe("computeBookingAmount", () => {
       { id: 4, dateOfAvailability: "2027-01-13", price: 0.2 },
     ];
     expect(computeBookingAmount(fractional)).toBe(10010);
+  });
+
+  it("accepts a total at the column's limit", () => {
+    const atLimit = [{ id: 1, dateOfAvailability: "2027-01-10", price: MAX_BOOKING_AMOUNT / 100 }];
+    expect(computeBookingAmount(atLimit)).toBe(MAX_BOOKING_AMOUNT);
+  });
+
+  it("rejects a total over the column's limit, even when each night fits", () => {
+    const nights = [
+      { id: 1, dateOfAvailability: "2027-01-10", price: "11000000.00" },
+      { id: 2, dateOfAvailability: "2027-01-11", price: "11000000.00" },
+    ];
+    expect(() => computeBookingAmount(nights)).toThrow(
+      expect.objectContaining({ statusCode: 400 }),
+    );
   });
 
   it("fails with 404 for a room without a valid price", () => {

@@ -10,6 +10,7 @@ vi.mock("../prisma/client", () => ({
   },
 }));
 vi.mock("../repositories/booking.repository", () => ({
+  cancelBooking: vi.fn(async () => ({})),
   checkBookingCreatorAndCurrentUserIsSame: vi.fn(),
   confirmBooking: vi.fn(),
   createBooking: vi.fn(async () => ({ id: 11 })),
@@ -22,14 +23,22 @@ vi.mock("../api/hotel.api", () => ({
   getAvailableRooms: vi.fn(),
   updateBookingIdToRoom: vi.fn(),
 }));
-vi.mock("../config/redis.config", () => ({ redlock: { acquire: vi.fn() } }));
+const lock = { release: vi.fn(async () => ({})) };
+vi.mock("../config/redis.config", () => ({ redlock: { acquire: vi.fn(async () => lock) } }));
 vi.mock("../config", () => ({ serverConfig: { LOCK_TTL: 1000 } }));
-vi.mock("axios", () => ({ default: { post: vi.fn() } }));
+vi.mock("axios", () => ({
+  default: {
+    post: vi.fn(),
+    isAxiosError: (e: unknown) => Boolean((e as { isAxiosError?: boolean })?.isAxiosError),
+  },
+}));
 
 import axios from "axios";
 import { getAvailableRooms, updateBookingIdToRoom } from "../api/hotel.api";
 import { redlock } from "../config/redis.config";
+import { ExecutionError } from "redlock";
 import {
+  cancelBooking,
   checkBookingCreatorAndCurrentUserIsSame,
   confirmBooking,
   createBooking,
@@ -133,7 +142,58 @@ describe("createBookingService", () => {
       expect.objectContaining({ userId: 7, bookingAmount: 550050 }),
     );
     expect(updateBookingIdToRoom).toHaveBeenCalledWith(11, [1, 2]);
-    expect(redlock.acquire).toHaveBeenCalledWith(["booking:1,2"], 1000);
+  });
+
+  it("locks each room of the stay, so overlapping stays contend for the shared rooms", async () => {
+    await createBookingService({
+      ...input,
+      checkInDate: "2027-01-10" as unknown as Date,
+      checkOutDate: "2027-01-12" as unknown as Date,
+    });
+
+    expect(redlock.acquire).toHaveBeenCalledWith(["room:1", "room:2"], 1000);
+    expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels the booking with 409 when HotelService finds a room already taken", async () => {
+    vi.mocked(updateBookingIdToRoom).mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 409 },
+    });
+
+    await expect(
+      createBookingService({
+        ...input,
+        checkInDate: "2027-01-10" as unknown as Date,
+        checkOutDate: "2027-01-12" as unknown as Date,
+      }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(cancelBooking).toHaveBeenCalledWith(11);
+    expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns 409 and writes nothing when the room locks are held by another request", async () => {
+    vi.mocked(redlock.acquire).mockRejectedValueOnce(new ExecutionError("busy", []));
+
+    await expect(
+      createBookingService({
+        ...input,
+        checkInDate: "2027-01-10" as unknown as Date,
+        checkOutDate: "2027-01-12" as unknown as Date,
+      }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(createBooking).not.toHaveBeenCalled();
+  });
+
+  it("rejects a stay longer than the limit before calling HotelService", async () => {
+    await expect(
+      createBookingService({
+        ...input,
+        checkInDate: "2027-01-01" as unknown as Date,
+        checkOutDate: "9999-12-31" as unknown as Date,
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(getAvailableRooms).not.toHaveBeenCalled();
   });
 
   it("uses the same normalized dates for availability, pricing and the stored booking", async () => {

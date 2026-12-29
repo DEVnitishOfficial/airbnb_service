@@ -1,5 +1,6 @@
 import { CreateBookingDTO } from "../dto/booking.dto";
 import {
+  cancelBooking,
   checkBookingCreatorAndCurrentUserIsSame,
   confirmBooking,
   createBooking,
@@ -9,7 +10,9 @@ import {
   updateExpiryTimeOfCreatedBooking,
 } from "../repositories/booking.repository";
 import {
+  AppError,
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   internalServerError,
   NotFoundError,
@@ -25,6 +28,7 @@ import { serverConfig } from "../config";
 import { redlock } from "../config/redis.config";
 import { getAvailableRooms, updateBookingIdToRoom } from "../api/hotel.api";
 import axios from "axios";
+import { ExecutionError } from "redlock";
 
 type AvailableRoom = {
   id: number;
@@ -54,7 +58,9 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
   // Exactly one room per night of the stay: these are locked, priced and reserved.
   const stayRooms = selectStayRooms<AvailableRoom>(availableRooms.data, stay);
   const stayRoomIds = stayRooms.map((room) => room.id);
-  const bookingResource = `booking:${stayRoomIds.join(",")}`;
+  // One lock per room-night, taken together: any two stays that share a room
+  // contend for that room's lock, whatever else each of them selected.
+  const roomLocks = stayRoomIds.map((id) => `room:${id}`);
 
   // Priced on the server from HotelService's room prices, never from the request
   const bookingAmount = computeBookingAmount(stayRooms);
@@ -79,8 +85,17 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
       `You have already created booking with the same userId ${createBookingDTO.userId} and hotelId : ${createBookingDTO.hotelId} with checkInDate : ${createBookingDTO.checkInDate} and checkOutDate : ${createBookingDTO.checkOutDate} please confirm the booking.`,
     );
   } else {
+    let lock;
     try {
-      await redlock.acquire([bookingResource], ttl); // here redlock takes two parameters, the first is an array of resources to lock, and the second is the TTL for the lock in milliseconds.
+      lock = await redlock.acquire(roomLocks, ttl);
+    } catch (error) {
+      if (error instanceof ExecutionError) {
+        throw new ConflictError("These rooms are being booked right now, please try again");
+      }
+      throw error;
+    }
+
+    try {
       const booking = await createBooking({
         userId: createBookingDTO.userId,
         hotelId: createBookingDTO.hotelId,
@@ -99,17 +114,47 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
 
       await updateExpiryTimeOfCreatedBooking(booking.id, expiryTime);
 
-      // call hotel service to mark the rooms as booked by adding bookingId to the rooms table
-      await updateBookingIdToRoom(booking.id, stayRoomIds);
+      // Mark the rooms as booked. HotelService assigns them only if every one is
+      // still free, so a room another booking already holds is never taken over.
+      try {
+        await updateBookingIdToRoom(booking.id, stayRoomIds);
+      } catch (error) {
+        // The pending booking holds no rooms; cancel it, but keep the original error
+        await cancelBooking(booking.id).catch((cancelError: unknown) => {
+          console.log("failed to cancel booking after a failed reservation: ", cancelError);
+        });
+        if (axios.isAxiosError(error) && error.response?.status === 409) {
+          throw new ConflictError("These rooms were just booked by someone else");
+        }
+        throw error;
+      }
 
       return {
         bookingId: booking.id,
         idempotencyKey: idempotencyKey,
       };
     } catch (error) {
-      throw new internalServerError("Failed to acquire lock for booking resource");
+      if (isAppError(error)) {
+        throw error;
+      }
+      console.log("error in creating booking : ", error);
+      throw new internalServerError("Failed to create the booking");
+    } finally {
+      // Free the rooms for the next request now rather than at the TTL
+      await lock.release().catch((releaseError: unknown) => {
+        console.log("failed to release booking lock: ", releaseError);
+      });
     }
   }
+}
+
+function isAppError(error: unknown): error is AppError {
+  // Same test the error middleware uses: our own errors carry a numeric statusCode
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    typeof (error as AppError).statusCode === "number"
+  );
 }
 
 export async function confirmBookingService(idempotencyKey: string, currentUserId: string) {
