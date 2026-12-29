@@ -1,7 +1,7 @@
 import { Prisma, IdempotencyKey } from "@prisma/client";
 import { validate as isValidUUID } from "uuid";
 import PrismaClient from "../prisma/client";
-import { BadRequestError } from "../utils/errors/app.error";
+import { BadRequestError, NotFoundError } from "../utils/errors/app.error";
 
 export async function createBooking(bookingInput: Prisma.BookingCreateInput) {
   const booking = await PrismaClient.booking.create({
@@ -26,21 +26,24 @@ export async function createIdempotencyKey(key: string, bookingId: number) {
   return idempotencyKey;
 }
 
-export async function getIdemPotencyKeyWithLock(tx: Prisma.TransactionClient, key: string) {
-  if (!isValidUUID(key)) {
-    throw new BadRequestError("Invalid idempotency key format");
-  }
+/**
+ * Loads the idempotency key and locks its row until the transaction ends, or
+ * returns null when there is no such key.
+ */
+export async function getIdemPotencyKeyWithLock(
+  tx: Prisma.TransactionClient,
+  key: string,
+): Promise<IdempotencyKey | null> {
+  assertValidKey(key);
 
-  // This function is used to get the idempotency key with a lock
-  const idempotencyKey: Array<IdempotencyKey> = await tx.$queryRaw(
-    Prisma.raw(`SELECT * FROM IdempotencyKey WHERE idemKey = '${key}' FOR UPDATE;`),
-  );
+  // FOR UPDATE has no Prisma query-builder equivalent, so this stays raw SQL. The
+  // tagged template sends `key` to MySQL as a bound parameter, separate from the
+  // SQL text, so it is only ever compared as a value and never run as SQL.
+  const rows = await tx.$queryRaw<IdempotencyKey[]>`
+    SELECT * FROM IdempotencyKey WHERE idemKey = ${key} FOR UPDATE`;
 
-  if (!idempotencyKey || idempotencyKey.length === 0) {
-    throw new BadRequestError("Idempotency key not found");
-  }
-  // here we are returning the first element of the array because the query will return an array of idempotency keys because we are using select * and put some conditions so it check the matching key and return the all matching keys, but in our case we are using unique key so it will return only one key, that's why we are returning the first element of the array
-  return idempotencyKey[0];
+  // idemKey is unique, so there is at most one row
+  return rows[0] ?? null;
 }
 
 export async function getBookingById(bookingId: number) {
@@ -88,33 +91,34 @@ export async function finalizeIdempotencyKey(tx: Prisma.TransactionClient, key: 
   return idempotencyKey;
 }
 
+/**
+ * Whether the booking behind this idempotency key belongs to the current user.
+ * A plain Prisma query: no raw SQL, so nothing from the request reaches the SQL text.
+ */
 export async function checkBookingCreatorAndCurrentUserIsSame(
   tx: Prisma.TransactionClient,
   key: string,
   currentUserId: string,
 ) {
-  const bookingInfo = await tx.$queryRaw<
-    Array<{
-      idempotencyKey: string;
-      bookingId: number;
-      finalized: boolean;
-      status: string;
-      userId: string | null;
-    }>
-  >(
-    Prisma.raw(`select idk.idemKey as idempotencyKey, idk.bookingId, idk.finalized, b.status, b.userId from IdempotencyKey idk join booking b 
-on idk.bookingId = b.id  where idemKey = '${key}';`),
-  );
+  assertValidKey(key);
 
-  if (!bookingInfo || bookingInfo.length === 0) {
-    throw new BadRequestError("Idempotency key not found");
+  const record = await tx.idempotencyKey.findUnique({
+    where: { idemKey: key },
+    select: { booking: { select: { userId: true } } },
+  });
+
+  if (!record?.booking) {
+    throw new NotFoundError("Idempotency key not found");
   }
 
-  if (String(bookingInfo[0].userId) !== String(currentUserId)) {
-    return false;
-  }
+  return String(record.booking.userId) === String(currentUserId);
+}
 
-  return true;
+// Keys are UUIDs we generate. Anything else is rejected before any query runs.
+function assertValidKey(key: string) {
+  if (!isValidUUID(key)) {
+    throw new BadRequestError("Invalid idempotency key format");
+  }
 }
 
 export async function updateExpiryTimeOfCreatedBooking(bookingId: number, expiryTime: Date) {
