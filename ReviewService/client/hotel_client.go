@@ -64,9 +64,11 @@ func (c *HotelClient) GetHotelRating(hotelID int64) (*HotelRating, error) {
 	return &res.Data, nil
 }
 
-// UpdateHotelRating updates the average rating and rating_count in the HotelService
+// UpdateHotelRating sets the hotel's average rating and rating count through
+// HotelService's internal rating route. The public hotel update no longer
+// accepts rating fields, and the gateway does not expose this route.
 func (c *HotelClient) UpdateHotelRating(hotelID int64, rating float64, count int64) error {
-	url := fmt.Sprintf("%s/hotels/updateById/%d", c.BaseURL, hotelID)
+	url := fmt.Sprintf("%s/hotels/%d/rating", c.BaseURL, hotelID)
 
 	fmt.Println("Updating hotel rating at URL:", url)
 

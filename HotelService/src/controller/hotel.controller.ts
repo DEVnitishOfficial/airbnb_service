@@ -4,6 +4,7 @@ import {
   deleteHotelService,
   getAllHotelService,
   getHotelByIdService,
+  updateHotelRatingService,
   updateHotelService,
 } from "../services/hotel.service";
 import { StatusCodes } from "http-status-codes";
@@ -61,6 +62,15 @@ export async function updateHotelHandler(req: Request, res: Response, next: Next
     success: true,
     message: "Hotel updated successfully",
     data: updateHotelResponse,
+  });
+}
+
+export async function updateHotelRatingHandler(req: Request, res: Response) {
+  const hotel = await updateHotelRatingService(Number(req.params.id), req.body);
+  res.status(StatusCodes.OK).json({
+    success: true,
+    message: "Hotel rating updated successfully",
+    data: hotel,
   });
 }
 

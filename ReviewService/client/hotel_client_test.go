@@ -13,7 +13,7 @@ func TestHotelClientSendsTheInternalToken(t *testing.T) {
 	const token = "internal-token-for-tests"
 	var got []string
 	hotel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = append(got, r.Method+" "+r.Header.Get(servicetoken.Header))
+		got = append(got, r.Method+" "+r.URL.Path+" "+r.Header.Get(servicetoken.Header))
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"data": {"rating": 4.5, "ratingCount": 2}}`))
 	}))
@@ -27,7 +27,8 @@ func TestHotelClientSendsTheInternalToken(t *testing.T) {
 		t.Fatalf("UpdateHotelRating: %v", err)
 	}
 
-	want := []string{"GET " + token, "PUT " + token}
+	// The rating is written through the internal route, not the admin update
+	want := []string{"GET /hotels/id/4 " + token, "PUT /hotels/4/rating " + token}
 	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("HotelService received %v, want %v", got, want)
 	}
