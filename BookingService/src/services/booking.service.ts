@@ -7,7 +7,6 @@ import {
   createIdempotencyKey,
   finalizeIdempotencyKey,
   getIdemPotencyKeyWithLock,
-  updateExpiryTimeOfCreatedBooking,
 } from "../repositories/booking.repository";
 import {
   AppError,
@@ -24,11 +23,18 @@ import {
   selectStayRooms,
 } from "../utils/helpers/bookingAmount";
 import PrismaClient from "../prisma/client";
+import { BookingStatus } from "@prisma/client";
 import { serverConfig } from "../config";
 import { redlock } from "../config/redis.config";
 import { getAvailableRooms, updateBookingIdToRoom } from "../api/hotel.api";
 import axios from "axios";
 import { ExecutionError } from "redlock";
+
+// Bookings that still hold, or may hold, their rooms
+const ACTIVE_BOOKING_STATUSES: BookingStatus[] = ["PENDING", "CONFIRMED", "CHECKED_IN"];
+
+// How long an unconfirmed booking holds its rooms before the cleanup cron frees them
+const PENDING_BOOKING_TTL_MS = 10 * 60 * 1000;
 
 type AvailableRoom = {
   id: number;
@@ -65,8 +71,11 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
   // Priced on the server from HotelService's room prices, never from the request
   const bookingAmount = computeBookingAmount(stayRooms);
 
+  // Only a live booking blocks a new one. A cancelled, expired or failed attempt
+  // holds no rooms, so the user must be able to try again for the same dates.
   const booking = await PrismaClient.booking.findFirst({
     where: {
+      status: { in: ACTIVE_BOOKING_STATUSES },
       userId: createBookingDTO.userId,
       hotelId: createBookingDTO.hotelId,
       checkInDate: {
@@ -96,6 +105,9 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
     }
 
     try {
+      // The expiry is written with the booking itself: from its first moment the
+      // booking is PENDING with an expiry, so if any later step fails, the cleanup
+      // cron still expires it and releases whatever rooms it may hold.
       const booking = await createBooking({
         userId: createBookingDTO.userId,
         hotelId: createBookingDTO.hotelId,
@@ -104,28 +116,28 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
         checkInDate,
         checkOutDate,
         roomCategoryId: createBookingDTO.roomCategoryId,
+        expiredAt: new Date(Date.now() + PENDING_BOOKING_TTL_MS),
       });
 
       const idempotencyKey = generateIdempotencyKey();
       await createIdempotencyKey(idempotencyKey, booking.id);
-
-      // set the expiry to the created booking from time of creation plus 10 minutes
-      const expiryTime = new Date(Date.now() + 10 * 60 * 1000);
-
-      await updateExpiryTimeOfCreatedBooking(booking.id, expiryTime);
 
       // Mark the rooms as booked. HotelService assigns them only if every one is
       // still free, so a room another booking already holds is never taken over.
       try {
         await updateBookingIdToRoom(booking.id, stayRoomIds);
       } catch (error) {
-        // The pending booking holds no rooms; cancel it, but keep the original error
-        await cancelBooking(booking.id).catch((cancelError: unknown) => {
-          console.log("failed to cancel booking after a failed reservation: ", cancelError);
-        });
         if (axios.isAxiosError(error) && error.response?.status === 409) {
+          // A 409 means HotelService rolled back: the booking holds no rooms, so
+          // it is safe to cancel now. Keep the conflict even if the cancel fails.
+          await cancelBooking(booking.id).catch((cancelError: unknown) => {
+            console.log("failed to cancel booking after a rejected reservation: ", cancelError);
+          });
           throw new ConflictError("These rooms were just booked by someone else");
         }
+        // Any other failure (timeout, reset connection, 5xx) leaves the outcome
+        // unknown: HotelService may have assigned the rooms. The booking stays
+        // PENDING, so the cleanup cron expires it and releases its rooms.
         throw error;
       }
 

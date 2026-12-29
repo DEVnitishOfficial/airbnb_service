@@ -17,7 +17,6 @@ vi.mock("../repositories/booking.repository", () => ({
   createIdempotencyKey: vi.fn(),
   finalizeIdempotencyKey: vi.fn(),
   getIdemPotencyKeyWithLock: vi.fn(),
-  updateExpiryTimeOfCreatedBooking: vi.fn(),
 }));
 vi.mock("../api/hotel.api", () => ({
   getAvailableRooms: vi.fn(),
@@ -45,6 +44,7 @@ import {
   finalizeIdempotencyKey,
   getIdemPotencyKeyWithLock,
 } from "../repositories/booking.repository";
+import PrismaClient from "../prisma/client";
 import { confirmBookingService, createBookingService } from "./booking.service";
 
 const key = "key-1";
@@ -170,6 +170,52 @@ describe("createBookingService", () => {
     ).rejects.toMatchObject({ statusCode: 409 });
     expect(cancelBooking).toHaveBeenCalledWith(11);
     expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the booking PENDING, with its expiry, when the reservation outcome is unknown", async () => {
+    // A reset connection: HotelService may have committed the assignment
+    vi.mocked(updateBookingIdToRoom).mockRejectedValueOnce({
+      isAxiosError: true,
+      code: "ECONNRESET",
+    });
+
+    await expect(
+      createBookingService({
+        ...input,
+        checkInDate: "2027-01-10" as unknown as Date,
+        checkOutDate: "2027-01-12" as unknown as Date,
+      }),
+    ).rejects.toMatchObject({ statusCode: 500 });
+    // Not cancelled, so the cleanup cron (which only scans PENDING) still frees the rooms
+    expect(cancelBooking).not.toHaveBeenCalled();
+    expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes the expiry with the booking, so a later failure is still cleaned up", async () => {
+    const before = Date.now();
+    await createBookingService({
+      ...input,
+      checkInDate: "2027-01-10" as unknown as Date,
+      checkOutDate: "2027-01-12" as unknown as Date,
+    });
+
+    const { expiredAt } = vi.mocked(createBooking).mock.calls[0][0] as { expiredAt: Date };
+    expect(expiredAt.getTime()).toBeGreaterThanOrEqual(before + 10 * 60 * 1000);
+  });
+
+  it("checks for duplicates only among live bookings, so a cancelled attempt can retry", async () => {
+    await createBookingService({
+      ...input,
+      checkInDate: "2027-01-10" as unknown as Date,
+      checkOutDate: "2027-01-12" as unknown as Date,
+    });
+
+    expect(PrismaClient.booking.findFirst).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        status: { in: ["PENDING", "CONFIRMED", "CHECKED_IN"] },
+        userId: 7,
+      }),
+    });
   });
 
   it("returns 409 and writes nothing when the room locks are held by another request", async () => {
