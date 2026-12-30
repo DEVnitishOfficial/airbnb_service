@@ -1,0 +1,11 @@
+# Keep the build context small and never send secrets or local builds
+node_modules
+dist
+logs
+coverage
+.env
+.env.*
+!.env.example
+*.log
+Dockerfile
+.dockerignore

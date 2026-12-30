@@ -47,9 +47,14 @@ func SetupDB() (*sql.DB, error) {
 	cfg.Addr = env.GetString("DB_ADDR", "localhost:3306")
 	cfg.DBName = env.GetString("DBName", "test_db")
 
-	fmt.Println("configuring database with the following settings:")
-	fmt.Printf("User: %s, Net: %s, Addr: %s, DBName: %s\n, formatting the DSN:%s\n",
-		cfg.User, cfg.Net, cfg.Addr, cfg.DBName, cfg.FormatDSN())
+	tlsMode, err := TLSModeFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	cfg.TLSConfig = tlsMode
+
+	// The DSN contains the password, so log only the parts that are safe to show
+	fmt.Printf("configuring database: user=%s addr=%s db=%s tls=%s\n", cfg.User, cfg.Addr, cfg.DBName, tlsMode)
 
 	// here FormatDSN() is used to format the DSN (Data Source Name) string
 	// which is used to connect to the database.

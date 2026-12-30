@@ -26,6 +26,7 @@ jobs:
     outputs:
       ts: ${{ steps.ts.outputs.changes }}
       go: ${{ steps.go.outputs.changes }}
+      docker: ${{ steps.docker.outputs.docker }}
     steps:
       - id: ts
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -69,6 +70,22 @@ jobs:
               - ".github/workflows/ci-pr.yaml"
               - "Taskfile.yml"
               - ".golangci.yml"
+
+      - id: docker
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            docker:
+              - "docker-compose.yml"
+              - "docker/**"
+              - "**/Dockerfile"
+              - "**/.dockerignore"
+              - "**/package.json"
+              - "**/package-lock.json"
+              - "**/tsconfig*.json"
+              - "**/go.mod"
+              - "**/go.sum"
+              - ".github/workflows/ci-pr.yaml"
 
   ts:
     needs: changes
@@ -205,6 +222,28 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: task "check:$SERVICE" LINT_BASE="origin/$BASE_REF" GO_TEST_FLAGS=-race
 
+  # Builds every image in docker-compose.yml, so a Dockerfile can't silently break.
+  docker:
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Placeholder secrets: compose refuses to start without them, and nothing runs here
+      - name: Validate docker-compose.yml
+        run: |
+          for k in MYSQL_ROOT_PASSWORD AUTH_DB_PASSWORD HOTEL_DB_PASSWORD BOOKING_DB_PASSWORD REVIEW_DB_PASSWORD JWT_SECRET INTERNAL_SERVICE_TOKEN; do
+            echo "$k=ci-placeholder" >> .env
+          done
+          docker compose config -q
+
+      - name: Build all images
+        run: docker compose build
+
   secrets-scan:
     name: secrets scan
     runs-on: ubuntu-latest
@@ -285,7 +324,7 @@ jobs:
   ci-passed:
     name: ci-passed
     if: always()
-    needs: [changes, ts, go, secrets-scan, deps-audit]
+    needs: [changes, ts, go, docker, secrets-scan, deps-audit]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

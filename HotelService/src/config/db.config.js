@@ -1,4 +1,5 @@
 const dotenv = require("dotenv");
+const { dbTlsOptions } = require("./dbTls");
 dotenv.config();
 
 const config = {
@@ -8,6 +9,7 @@ const config = {
     database: process.env.DB_NAME,
     host: process.env.DB_HOST,
     dialect: "mysql",
+    dialectOptions: dbTlsOptions(process.env.DB_TLS),
   },
 };
 

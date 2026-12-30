@@ -28,7 +28,14 @@ func SetupDB() (*sql.DB, error) {
 	cfg.DBName = env.GetString("DBName", "airbnb_reviews")
 	ApplyRequiredOptions(cfg)
 
-	fmt.Println("Connecting to database:", cfg.DBName, cfg.FormatDSN())
+	tlsMode, err := TLSModeFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	cfg.TLSConfig = tlsMode
+
+	// The DSN contains the password, so log only the parts that are safe to show
+	fmt.Printf("Connecting to database: user=%s addr=%s db=%s tls=%s\n", cfg.User, cfg.Addr, cfg.DBName, tlsMode)
 
 	db, err := sql.Open("mysql", cfg.FormatDSN())
 
