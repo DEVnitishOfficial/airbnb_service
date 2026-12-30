@@ -40,7 +40,7 @@ export async function getIdemPotencyKeyWithLock(
   // tagged template sends `key` to MySQL as a bound parameter, separate from the
   // SQL text, so it is only ever compared as a value and never run as SQL.
   const rows = await tx.$queryRaw<IdempotencyKey[]>`
-    SELECT * FROM IdempotencyKey WHERE idemKey = ${key} FOR UPDATE`;
+    SELECT * FROM idempotency_keys WHERE idemKey = ${key} FOR UPDATE`;
 
   // idemKey is unique, so there is at most one row
   return rows[0] ?? null;
