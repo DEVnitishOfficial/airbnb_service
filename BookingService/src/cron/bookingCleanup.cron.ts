@@ -1,11 +1,10 @@
 import cron from "node-cron";
 import { PrismaClient } from "@prisma/client";
 import axios from "axios";
+import { hotelUrl } from "../api/hotelUrl";
 import { internalHeaders } from "../api/internalHeaders";
 
 const prisma = new PrismaClient();
-const RELEASE_UNCONFIMED_BOOKINGS_URL =
-  process.env.RELEASE_UNCONFIMED_BOOKINGS_URL || "http://localhost:3001/api/v1/rooms/release";
 
 // How many expired bookings one run tries to free; the rest wait for the next minute
 export const RELEASE_BATCH_SIZE = 100;
@@ -44,7 +43,7 @@ export async function releaseExpiredBookings(now: Date = new Date()) {
   for (const booking of toRelease) {
     try {
       await axios.post(
-        RELEASE_UNCONFIMED_BOOKINGS_URL,
+        hotelUrl("/api/v1/rooms/release"),
         { bookingId: booking.id },
         { headers: internalHeaders() },
       );

@@ -100,7 +100,7 @@ func newFixture(t *testing.T) *fixture {
 	server := httptest.NewServer(hotel)
 	t.Cleanup(server.Close)
 
-	services := DefaultServices()
+	services := DefaultServices(Upstreams{Hotel: DefaultHotelURL, Booking: DefaultBookingURL, Review: DefaultReviewURL})
 	if services[0].Prefix != "/hotelService" {
 		t.Fatalf("expected hotel service first, got %s", services[0].Prefix)
 	}
@@ -260,7 +260,7 @@ func TestAmbiguousPathsAreRejected(t *testing.T) {
 }
 
 func TestEveryRouteHasRoles(t *testing.T) {
-	for _, svc := range DefaultServices() {
+	for _, svc := range DefaultServices(Upstreams{Hotel: DefaultHotelURL, Booking: DefaultBookingURL, Review: DefaultReviewURL}) {
 		for _, rt := range svc.Routes {
 			if len(rt.Roles) == 0 {
 				t.Errorf("%s %s%s has no roles; every forwarded route must require some", rt.Method, svc.Prefix, rt.Pattern)

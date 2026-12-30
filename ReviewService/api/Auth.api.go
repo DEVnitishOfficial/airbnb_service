@@ -9,8 +9,20 @@ import (
 	"net/http"
 )
 
+// DefaultAuthServiceURL is where the auth service (the gateway, which owns the
+// users) listens in local development.
+const DefaultAuthServiceURL = "http://localhost:3000"
+
+// authServiceURL is set once at startup from AUTH_SERVICE_URL.
+var authServiceURL = DefaultAuthServiceURL
+
+// SetAuthServiceURL sets the auth service base URL used by FetchUsersByIds.
+func SetAuthServiceURL(baseURL string) {
+	authServiceURL = baseURL
+}
+
 func FetchUsersByIds(userIds []int64, authHeader string) ([]dto.UserDTO, error) {
-	url := "http://localhost:3002/getbulkinfobyids"
+	url := authServiceURL + "/getbulkinfobyids"
 
 	jsonData, err := json.Marshal(userIds)
 	if err != nil {

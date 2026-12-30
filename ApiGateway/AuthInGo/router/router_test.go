@@ -2,6 +2,7 @@ package router
 
 import (
 	"AuthInGo/controllers"
+	"AuthInGo/gateway"
 	"AuthInGo/middlewares"
 	"AuthInGo/token"
 	"fmt"
@@ -89,7 +90,7 @@ func newTestRouter(t *testing.T) (*chi.Mux, string) {
 		t.Fatal(err)
 	}
 	auth := middlewares.NewAuthenticator(tokens, userOnlyRoles{})
-	mux := SetUpRouter(auth, "",
+	mux := SetUpRouter(auth, "", gateway.DefaultServices(gateway.Upstreams{Hotel: gateway.DefaultHotelURL, Booking: gateway.DefaultBookingURL, Review: gateway.DefaultReviewURL}),
 		NewUserRouter(*controllers.NewUserController(nil), auth),
 		NewRoleRouter(*controllers.NewRoleController(nil), auth),
 		NewPermissionRouter(*controllers.NewPermissionController(nil), auth),

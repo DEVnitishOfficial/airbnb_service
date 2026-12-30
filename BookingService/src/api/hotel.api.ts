@@ -1,9 +1,7 @@
 import axios from "axios";
 import { internalServerError, NotFoundError } from "../utils/errors/app.error";
+import { hotelUrl } from "./hotelUrl";
 import { internalHeaders } from "./internalHeaders";
-
-const HOTEL_SERVICE_URL =
-  process.env.HOTEL_SERVICE_URL || "http://localhost:3001/api/v1/rooms/available";
 
 export const getAvailableRooms = async (
   roomCategoryId: number,
@@ -11,7 +9,7 @@ export const getAvailableRooms = async (
   checkOutDate: Date,
 ) => {
   const response = await axios.post(
-    HOTEL_SERVICE_URL,
+    hotelUrl("/api/v1/rooms/available"),
     { roomCategoryId, checkInDate, checkOutDate },
     { headers: internalHeaders() },
   );
@@ -23,11 +21,8 @@ export const getAvailableRooms = async (
 };
 
 export const updateBookingIdToRoom = async (bookingId: number, roomIds: number[]) => {
-  const UPDATE_BOOKING_URL =
-    process.env.UPDATE_BOOKING_URL || "http://localhost:3001/api/v1/rooms/update-booking-ids";
-
   const response = await axios.put(
-    UPDATE_BOOKING_URL,
+    hotelUrl("/api/v1/rooms/update-booking-ids"),
     { roomIds, bookingId },
     { headers: internalHeaders() },
   );

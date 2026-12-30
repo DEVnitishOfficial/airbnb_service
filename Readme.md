@@ -167,6 +167,20 @@ This document summarizes the core features and architecture of our Airbnb-style 
 
 ---
 
+## **8. Ports and service addresses**
+
+Each service has a fixed default port, so they can all run on one machine. Every address a service calls is set by an environment variable (see each service's `.env.example`). The defaults point at `localhost` for local development; in Docker or production, set them to the services' real addresses. A malformed address stops the service at startup.
+
+| Service | Default port | Calls | Set with |
+|---|---|---|---|
+| API Gateway (auth) | 3000 | Hotel, Booking, Review | `HOTEL_SERVICE_URL`, `BOOKING_SERVICE_URL`, `REVIEW_SERVICE_URL` |
+| Hotel Service | 3001 | (none) | |
+| Notification Service | 3003 | (none) | |
+| Booking Service | 3005 | Hotel | `HOTEL_SERVICE_URL` |
+| Review Service | 8081 | Hotel, Gateway (user details) | `HOTEL_SERVICE_URL`, `AUTH_SERVICE_URL` |
+
+---
+
 ✅ **Summary:**
 This architecture ensures that **all microservices are secured, scalable, and maintainable**. The **API Gateway** centralizes authentication, routing, and request management, while each microservice focuses on its domain logic.
 

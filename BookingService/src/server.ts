@@ -9,9 +9,12 @@ import { assertInternalToken, requireInternalToken } from "./middlewares/interna
 import { addEmailToQueue } from "./producer/email.producer";
 import { start } from "repl";
 import { startBookingCleanupCronJob } from "./cron/bookingCleanup.cron";
+import { assertServiceBaseUrl } from "./api/hotelUrl";
 
 // Refuse to start without the internal token rather than run unprotected
 const internalToken = assertInternalToken(serverConfig.INTERNAL_SERVICE_TOKEN);
+// ...and with a malformed HotelService address, which would fail every booking
+assertServiceBaseUrl("HOTEL_SERVICE_URL", serverConfig.HOTEL_SERVICE_URL);
 
 const app = express();
 

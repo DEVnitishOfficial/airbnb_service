@@ -11,7 +11,10 @@ vi.mock("@prisma/client", () => ({
 vi.mock("node-cron", () => ({ default: { schedule: vi.fn(() => ({ start: vi.fn() })) } }));
 vi.mock("axios", () => ({ default: { post: vi.fn() } }));
 vi.mock("../config", () => ({
-  serverConfig: { INTERNAL_SERVICE_TOKEN: "internal-token-for-tests" },
+  serverConfig: {
+    INTERNAL_SERVICE_TOKEN: "internal-token-for-tests",
+    HOTEL_SERVICE_URL: "http://hotel-service:3001/",
+  },
 }));
 
 import axios from "axios";
@@ -19,7 +22,7 @@ import { RELEASE_BATCH_SIZE, releaseExpiredBookings } from "./bookingCleanup.cro
 
 const now = new Date("2027-01-10T10:00:00Z");
 const releaseCall = (bookingId: number) => [
-  expect.stringContaining("/rooms/release"),
+  "http://hotel-service:3001/api/v1/rooms/release",
   { bookingId },
   { headers: { "X-Internal-Token": "internal-token-for-tests" } },
 ];

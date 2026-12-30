@@ -5,6 +5,7 @@ import (
 	config "AuthInGo/config/env"
 	"AuthInGo/controllers"
 	repo "AuthInGo/db/repositories"
+	"AuthInGo/gateway"
 	"AuthInGo/middlewares"
 	"AuthInGo/router"
 	service "AuthInGo/services"
@@ -25,7 +26,7 @@ type Application struct {
 
 // constructor for config
 func NewConfig(addr string) Config {
-	port := config.GetString("PORT", "8080") // Load the PORT from .env or use default
+	port := config.GetString("PORT", addr) // PORT from .env, else the default passed in
 	return Config{
 		Addr: port,
 	}
@@ -52,6 +53,12 @@ func (app *Application) Run() error {
 	internalToken, err := servicetoken.FromEnv()
 	if err != nil {
 		return fmt.Errorf("service token config: %w", err)
+	}
+
+	// Where each backend service lives; a malformed URL stops startup here
+	upstreams, err := gateway.UpstreamsFromEnv()
+	if err != nil {
+		return fmt.Errorf("upstream config: %w", err)
 	}
 
 	db, err := dbConfig.SetupDB()
@@ -93,7 +100,7 @@ func (app *Application) Run() error {
 	server := &http.Server{
 		// below is the configuration of the server
 		Addr:         app.Config.Addr,
-		Handler:      router.SetUpRouter(auth, internalToken, uRouter, rRouter, pRouter, rpRouter, urRouter),
+		Handler:      router.SetUpRouter(auth, internalToken, gateway.DefaultServices(upstreams), uRouter, rRouter, pRouter, rpRouter, urRouter),
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
 	}
