@@ -12,8 +12,10 @@ describe("dbTlsOptions", () => {
     expect(dbTlsOptions("skip-verify")).toEqual({ ssl: { rejectUnauthorized: false } });
   });
 
-  it("encrypts and checks the certificate for true", () => {
-    expect(dbTlsOptions("true")).toEqual({ ssl: { rejectUnauthorized: true } });
+  it("encrypts and checks the certificate and host name for true", () => {
+    expect(dbTlsOptions("true")).toEqual({
+      ssl: { rejectUnauthorized: true, verifyIdentity: true },
+    });
   });
 
   it("rejects anything else, naming the variable", () => {

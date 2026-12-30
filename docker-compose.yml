@@ -72,10 +72,12 @@ services:
     volumes:
       - es-data:/usr/share/elasticsearch/data
     healthcheck:
+      # The URL is quoted: unquoted, the shell treats & as "run in background" and
+      # the check would always pass
       test:
         [
           "CMD-SHELL",
-          "curl -fs http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s",
+          'curl -fs "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s"',
         ]
       interval: 10s
       timeout: 10s
@@ -127,7 +129,9 @@ services:
     build: { context: ./ApiGateway/AuthInGo, target: runtime }
     restart: unless-stopped
     ports:
-      - "${GATEWAY_PORT:-3000}:3000"
+      # This machine only by default. Set GATEWAY_BIND=0.0.0.0 to expose it to the
+      # network, behind a TLS-terminating proxy: logins and tokens travel over it.
+      - "${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-3000}:3000"
     environment:
       <<: [*plaintext, *db-tls]
       PORT: ":3000"

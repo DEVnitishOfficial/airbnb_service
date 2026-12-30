@@ -49,7 +49,7 @@ func SetupDB() (*sql.DB, error) {
 
 	tlsMode, err := TLSModeFromEnv()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("configure database TLS: %w", err)
 	}
 	cfg.TLSConfig = tlsMode
 

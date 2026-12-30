@@ -15,9 +15,8 @@ FROM base AS runtime
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
+# dist includes the email templates: npm run build copies them (postbuild)
 COPY --from=build /app/dist ./dist
-# Email templates are read from disk next to the compiled handler; tsc doesn't copy them
-COPY --from=build /app/src/template/mailer ./dist/template/mailer
 # The app writes rotating log files to ./logs
 RUN mkdir logs && chown node:node logs
 USER node
