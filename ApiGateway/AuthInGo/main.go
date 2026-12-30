@@ -11,7 +11,7 @@ func main() {
 	config.Load() // Load environment variables from .env file
 
 	// creating a config object
-	cfg := app.NewConfig(":3005")
+	cfg := app.NewConfig(":3000") // default port; PORT in .env overrides it
 
 	// created an object of Application struct
 	app := app.NewApplication(cfg)

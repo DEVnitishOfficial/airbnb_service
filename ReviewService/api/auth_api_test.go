@@ -1,0 +1,91 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+func TestFetchUsersByIdsCallsTheConfiguredAuthService(t *testing.T) {
+	var gotPath, gotAuth string
+	var gotIDs []int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotAuth = r.URL.Path, r.Header.Get("Authorization")
+		_ = json.NewDecoder(r.Body).Decode(&gotIDs)
+		_, _ = w.Write([]byte(`{"data":{"7":{"id":7}}}`))
+	}))
+	t.Cleanup(server.Close)
+
+	previous := authServiceURL
+	SetAuthServiceURL(server.URL)
+	t.Cleanup(func() { SetAuthServiceURL(previous) })
+
+	users, err := FetchUsersByIds(context.Background(), []int64{7}, "Bearer abc")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotPath != "/getbulkinfobyids" || gotAuth != "Bearer abc" || len(gotIDs) != 1 || gotIDs[0] != 7 {
+		t.Fatalf("request: path=%q auth=%q ids=%v", gotPath, gotAuth, gotIDs)
+	}
+	if len(users) != 1 {
+		t.Fatalf("got %d users, want 1", len(users))
+	}
+}
+
+// stalledAuthService accepts requests and never answers until the test ends.
+func stalledAuthService(t *testing.T) {
+	t.Helper()
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) }) // runs first, so Close does not wait forever
+
+	previous := authServiceURL
+	SetAuthServiceURL(server.URL)
+	t.Cleanup(func() { SetAuthServiceURL(previous) })
+}
+
+func TestFetchUsersByIdsGivesUpOnAStalledAuthService(t *testing.T) {
+	stalledAuthService(t)
+	previous := authClient
+	authClient = &http.Client{Timeout: 100 * time.Millisecond}
+	t.Cleanup(func() { authClient = previous })
+
+	start := time.Now()
+	if _, err := FetchUsersByIds(context.Background(), []int64{7}, ""); err == nil {
+		t.Fatal("expected a timeout error")
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("took %v, the timeout did not apply", elapsed)
+	}
+}
+
+func TestFetchUsersByIdsStopsWhenTheCallerGoesAway(t *testing.T) {
+	stalledAuthService(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+	_, err := FetchUsersByIds(ctx, []int64{7}, "")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want the caller's context error", err)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("took %v, cancellation did not reach the request", elapsed)
+	}
+}
+
+func TestAuthClientHasATimeout(t *testing.T) {
+	if authClient.Timeout != AuthRequestTimeout || AuthRequestTimeout <= 0 {
+		t.Fatalf("auth client timeout = %v, want %v", authClient.Timeout, AuthRequestTimeout)
+	}
+}

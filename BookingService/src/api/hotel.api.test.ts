@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../config", () => ({
-  serverConfig: { INTERNAL_SERVICE_TOKEN: "internal-token-for-tests" },
+  serverConfig: {
+    INTERNAL_SERVICE_TOKEN: "internal-token-for-tests",
+    HOTEL_SERVICE_URL: "http://hotel-service:3001/",
+  },
 }));
 vi.mock("axios", () => ({
   default: { post: vi.fn(async () => ({ data: {} })), put: vi.fn(async () => ({ data: {} })) },
@@ -22,7 +25,7 @@ describe("hotel.api sends the internal token", () => {
     const day = new Date("2027-01-10T00:00:00Z");
     await getAvailableRooms(3, day, day);
     expect(axios.post).toHaveBeenCalledWith(
-      expect.stringContaining("/rooms/available"),
+      "http://hotel-service:3001/api/v1/rooms/available",
       { roomCategoryId: 3, checkInDate: day, checkOutDate: day },
       withToken,
     );
@@ -31,7 +34,7 @@ describe("hotel.api sends the internal token", () => {
   it("on the room reservation", async () => {
     await updateBookingIdToRoom(11, [1, 2]);
     expect(axios.put).toHaveBeenCalledWith(
-      expect.stringContaining("/rooms/update-booking-ids"),
+      "http://hotel-service:3001/api/v1/rooms/update-booking-ids",
       { roomIds: [1, 2], bookingId: 11 },
       withToken,
     );

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"ReviewService/api"
 	clients "ReviewService/client"
 	dbConfig "ReviewService/config/db"
 	config "ReviewService/config/env"
@@ -52,6 +53,17 @@ func (app *Application) Run() error {
 		return fmt.Errorf("service token config: %w", err)
 	}
 
+	// Where the other services live; a malformed URL stops startup here
+	hotelServiceURL, err := env.GetBaseURL("HOTEL_SERVICE_URL", "http://localhost:3001/api/v1")
+	if err != nil {
+		return err
+	}
+	authServiceURL, err := env.GetBaseURL("AUTH_SERVICE_URL", api.DefaultAuthServiceURL)
+	if err != nil {
+		return err
+	}
+	api.SetAuthServiceURL(authServiceURL)
+
 	db, err := dbConfig.SetupDB()
 
 	if err != nil {
@@ -75,7 +87,7 @@ func (app *Application) Run() error {
 
 	// Create dependent services
 	repository := repo.NewReviewRepositoryAggRating(db)
-	hotelClient := clients.NewHotelClient(env.GetString("HOTEL_SERVICE_URL", "http://localhost:3005/api/v1"), internalToken)
+	hotelClient := clients.NewHotelClient(hotelServiceURL, internalToken)
 	svc := services.NewReviewBatchProcessor(db, repository, hotelClient)
 
 	// Start cron

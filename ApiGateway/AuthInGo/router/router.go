@@ -15,7 +15,7 @@ type Router interface {
 }
 
 // here *chi.Mux is the return type of the chi router
-func SetUpRouter(auth *middlewares.Authenticator, internalToken string, UserRouter Router, RoleRouter Router, PermissionRouter Router, RolePermissionRouter Router, UserRoleRouter Router) *chi.Mux {
+func SetUpRouter(auth *middlewares.Authenticator, internalToken string, services []gateway.Service, UserRouter Router, RoleRouter Router, PermissionRouter Router, RolePermissionRouter Router, UserRoleRouter Router) *chi.Mux {
 	chiRouter := chi.NewRouter()
 
 	chiRouter.Use(middleware.Logger)
@@ -33,7 +33,7 @@ func SetUpRouter(auth *middlewares.Authenticator, internalToken string, UserRout
 	RolePermissionRouter.Register(chiRouter)
 	UserRoleRouter.Register(chiRouter)
 
-	chiRouter.Mount("/", gateway.NewGatewayRouter(auth, gateway.DefaultServices(), internalToken))
+	chiRouter.Mount("/", gateway.NewGatewayRouter(auth, services, internalToken))
 
 	return chiRouter
 }

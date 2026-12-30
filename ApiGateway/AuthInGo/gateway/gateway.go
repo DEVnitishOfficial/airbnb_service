@@ -37,12 +37,13 @@ var (
 	adminOnly = []string{"admin"}
 )
 
-// DefaultServices is the public API surface of the backend services.
-func DefaultServices() []Service {
+// DefaultServices is the public API surface of the backend services, forwarded
+// to the base URLs in u.
+func DefaultServices(u Upstreams) []Service {
 	return []Service{
 		{
 			Prefix: "/hotelService",
-			Target: "http://localhost:3001",
+			Target: u.Hotel,
 			Routes: []Route{
 				{http.MethodGet, "/api/v1/hotels/allhotel", anyUser},
 				{http.MethodGet, "/api/v1/hotels/search", anyUser},
@@ -56,7 +57,7 @@ func DefaultServices() []Service {
 		},
 		{
 			Prefix: "/bookingService",
-			Target: "http://localhost:3005",
+			Target: u.Booking,
 			Routes: []Route{
 				{http.MethodPost, "/api/v1/booking", anyUser},
 				{http.MethodPost, "/api/v1/booking/confirm/{idempotencyKey}", anyUser},
@@ -64,7 +65,7 @@ func DefaultServices() []Service {
 		},
 		{
 			Prefix: "/reviewService",
-			Target: "http://localhost:8081",
+			Target: u.Review,
 			Routes: []Route{
 				{http.MethodGet, "/reviews", anyUser},
 				{http.MethodGet, "/reviews/user", anyUser},

@@ -24,7 +24,7 @@ loadEnv();
 console.log("see my env>>>>", process.env.PORT);
 
 export const serverConfig: ServerConfig = {
-  PORT: Number(process.env.PORT) || 3002,
+  PORT: Number(process.env.PORT) || 3001,
   REDIS_HOST: process.env.REDIS_HOST || "localhost",
   REDIS_PORT: Number(process.env.REDIS_PORT) || 6379,
   //  ROOM_CRON: process.env.ROOM_CRON || '0 2 * * *', // Run the job every day at 2:00 AM.

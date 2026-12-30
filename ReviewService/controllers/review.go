@@ -167,7 +167,7 @@ func (rc *ReviewController) GetReviewsByHotelId(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	reviews, err := rc.ReviewService.GetReviewsByHotelId(hotelId, authHeader)
+	reviews, err := rc.ReviewService.GetReviewsByHotelId(r.Context(), hotelId, authHeader)
 	if err != nil {
 		utils.WriteJsonErrorResponse(w, http.StatusInternalServerError, "Failed to fetch reviews by hotel ID", err)
 		return

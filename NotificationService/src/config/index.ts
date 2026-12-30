@@ -14,7 +14,7 @@ function loadEnv() {
 loadEnv();
 
 export const serverConfig: ServerConfig = {
-  PORT: Number(process.env.PORT) || 3002,
+  PORT: Number(process.env.PORT) || 3003,
   REDIS_HOST: process.env.REDIS_HOST || "localhost",
   REDIS_PORT: Number(process.env.REDIS_PORT) || 6379,
   MAIL_USER: process.env.MAIL_USER || "",
