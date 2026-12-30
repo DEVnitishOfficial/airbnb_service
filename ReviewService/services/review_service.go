@@ -197,8 +197,6 @@ func (r *ReviewServiceImpl) GetReviewsByHotelId(ctx context.Context, hotelId str
 		return nil, err
 	}
 
-	fmt.Println("Fetched users:", users)
-
 	// Map user info by ID
 	userMap := make(map[int64]dto.UserDTO)
 	for _, user := range users {

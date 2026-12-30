@@ -26,11 +26,14 @@ type ReviewResponseDTO struct {
 	DeletedAt *string `json:"deleted_at,omitempty"`
 	IsSynced  bool    `json:"is_synced"`
 }
+
+// UserDTO is what the auth service returns about a reviewer. It has no
+// password field: the gateway never sends one, and a field that can only hold a
+// secret should not exist here.
 type UserDTO struct {
 	Id        int64  `json:"id"`
 	UserName  string `json:"username"`
 	Email     string `json:"email"`
-	Password  string `json:"password"`
 	CreatedAt string `json:"createdAt"`
 	UpdatedAt string `json:"updatedAt"`
 }

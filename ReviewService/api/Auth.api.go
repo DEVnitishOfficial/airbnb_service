@@ -41,20 +41,16 @@ func FetchUsersByIds(ctx context.Context, userIds []int64, authHeader string) ([
 		return nil, fmt.Errorf("failed to marshal userIds: %w", err)
 	}
 
-	fmt.Println("Request payload for user service:", string(jsonData))
-	fmt.Println("Auth Header being sent to user service:", authHeader)
-
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewBuffer(jsonData))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
+	// The caller's token is forwarded, never logged: it is a working credential
+	// until it expires.
 	if authHeader != "" {
 		req.Header.Set("Authorization", authHeader)
-		fmt.Println("Authorization header added:", authHeader)
-	} else {
-		fmt.Println("No Authorization header provided")
 	}
 
 	resp, err := authClient.Do(req)

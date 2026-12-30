@@ -158,8 +158,8 @@ func (rc *ReviewController) GetReviewsByUserId(w http.ResponseWriter, r *http.Re
 func (rc *ReviewController) GetReviewsByHotelId(w http.ResponseWriter, r *http.Request) {
 	fmt.Println("Fetching reviews by hotel ID in ReviewController")
 
+	// Forwarded to the auth service; never log it, it is the caller's credential.
 	authHeader := r.Header.Get("Authorization")
-	fmt.Println("Authorization Header>>>:", authHeader)
 
 	hotelId := r.URL.Query().Get("hotel_id")
 	if hotelId == "" {
