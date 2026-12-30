@@ -169,7 +169,7 @@ This document summarizes the core features and architecture of our Airbnb-style 
 
 ## **8. Ports and service addresses**
 
-Each service has a fixed default port, so they can all run on one machine. Every address a service calls is set by an environment variable (see each service's `.env.example`). The defaults point at `localhost` for local development; in Docker or production, set them to the services' real addresses. A malformed address stops the service at startup.
+Each service has a fixed default port, so they can all run on one machine. Every address a service calls is set by an environment variable (see each service's `.env.example`). The defaults point at `localhost` for local development; in Docker or production, set them to the services' real addresses. A malformed address stops the service at startup. Because calls between services carry tokens, `http://` is accepted only for `localhost`; other hosts need `https://`, or `ALLOW_PLAINTEXT_SERVICE_URLS=true` where the network between services is private and trusted.
 
 | Service | Default port | Calls | Set with |
 |---|---|---|---|

@@ -3,11 +3,20 @@ package api
 import (
 	"ReviewService/dto"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 )
+
+// AuthRequestTimeout bounds each user lookup, matching the HotelService client:
+// a gateway that accepts the connection but never answers must not hold the
+// reviews request open indefinitely.
+const AuthRequestTimeout = 10 * time.Second
+
+var authClient = &http.Client{Timeout: AuthRequestTimeout}
 
 // DefaultAuthServiceURL is where the auth service (the gateway, which owns the
 // users) listens in local development.
@@ -21,7 +30,10 @@ func SetAuthServiceURL(baseURL string) {
 	authServiceURL = baseURL
 }
 
-func FetchUsersByIds(userIds []int64, authHeader string) ([]dto.UserDTO, error) {
+// FetchUsersByIds asks the auth service for the given users. The call ends
+// when ctx is cancelled (for example, the client disconnects) or after
+// AuthRequestTimeout, whichever comes first.
+func FetchUsersByIds(ctx context.Context, userIds []int64, authHeader string) ([]dto.UserDTO, error) {
 	url := authServiceURL + "/getbulkinfobyids"
 
 	jsonData, err := json.Marshal(userIds)
@@ -32,7 +44,7 @@ func FetchUsersByIds(userIds []int64, authHeader string) ([]dto.UserDTO, error) 
 	fmt.Println("Request payload for user service:", string(jsonData))
 	fmt.Println("Auth Header being sent to user service:", authHeader)
 
-	req, err := http.NewRequest("POST", url, bytes.NewBuffer(jsonData))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewBuffer(jsonData))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -45,8 +57,7 @@ func FetchUsersByIds(userIds []int64, authHeader string) ([]dto.UserDTO, error) 
 		fmt.Println("No Authorization header provided")
 	}
 
-	client := &http.Client{}
-	resp, err := client.Do(req)
+	resp, err := authClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call user service: %w", err)
 	}

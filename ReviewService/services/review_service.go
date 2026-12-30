@@ -26,7 +26,7 @@ type ReviewService interface {
 	DeleteReview(ctx context.Context, id string, userID int64) error
 	GetAllReviews() ([]*models.Review, error)
 	GetReviewsByUserId(userId string) ([]*models.Review, error)
-	GetReviewsByHotelId(hotelId string, authHeader string) ([]*models.ReviewWithUser, error)
+	GetReviewsByHotelId(ctx context.Context, hotelId string, authHeader string) ([]*models.ReviewWithUser, error)
 	GetReviewsByBookingId(bookingId string) ([]*models.Review, error)
 }
 
@@ -166,7 +166,7 @@ func (r *ReviewServiceImpl) GetReviewsByUserId(userId string) ([]*models.Review,
 	return reviews, nil
 }
 
-func (r *ReviewServiceImpl) GetReviewsByHotelId(hotelId string, authHeader string) ([]*models.ReviewWithUser, error) {
+func (r *ReviewServiceImpl) GetReviewsByHotelId(ctx context.Context, hotelId string, authHeader string) ([]*models.ReviewWithUser, error) {
 	fmt.Println("Fetching reviews by hotel ID in ReviewService")
 
 	hotelIdInt, err := strconv.ParseInt(hotelId, 10, 64)
@@ -192,7 +192,7 @@ func (r *ReviewServiceImpl) GetReviewsByHotelId(hotelId string, authHeader strin
 	fmt.Println("Extracted user IDs:", userIds)
 
 	// Call the user service
-	users, err := FetchUsersByIds(userIds, authHeader)
+	users, err := FetchUsersByIds(ctx, userIds, authHeader)
 	if err != nil {
 		return nil, err
 	}

@@ -1,14 +1,23 @@
 package gateway
 
 import (
+	"AuthInGo/utils"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
 
+// clearUpstreamEnv starts each test from the defaults.
+func clearUpstreamEnv(t *testing.T) {
+	t.Helper()
+	for _, k := range []string{HotelURLEnv, BookingURLEnv, ReviewURLEnv, AllowPlaintextEnv} {
+		t.Setenv(k, "")
+	}
+}
+
 func TestUpstreamsFromEnvUsesLocalDefaults(t *testing.T) {
-	t.Setenv(HotelURLEnv, "")
-	t.Setenv(BookingURLEnv, "")
-	t.Setenv(ReviewURLEnv, "")
+	clearUpstreamEnv(t)
 
 	u, err := UpstreamsFromEnv()
 	if err != nil {
@@ -21,8 +30,9 @@ func TestUpstreamsFromEnvUsesLocalDefaults(t *testing.T) {
 }
 
 func TestUpstreamsFromEnvReadsEachService(t *testing.T) {
-	t.Setenv(HotelURLEnv, "http://hotel-service:3001")
-	t.Setenv(BookingURLEnv, "http://booking-service:3005")
+	clearUpstreamEnv(t)
+	t.Setenv(HotelURLEnv, "https://hotel-service:3001")
+	t.Setenv(BookingURLEnv, "https://booking-service:3005/")
 	t.Setenv(ReviewURLEnv, "https://review.internal")
 
 	u, err := UpstreamsFromEnv()
@@ -30,8 +40,8 @@ func TestUpstreamsFromEnvReadsEachService(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	want := Upstreams{
-		Hotel:   "http://hotel-service:3001",
-		Booking: "http://booking-service:3005",
+		Hotel:   "https://hotel-service:3001",
+		Booking: "https://booking-service:3005", // trailing slash dropped
 		Review:  "https://review.internal",
 	}
 	if u != want {
@@ -48,20 +58,48 @@ func TestUpstreamsFromEnvReadsEachService(t *testing.T) {
 	}
 }
 
-func TestUpstreamsFromEnvRejectsBadURLs(t *testing.T) {
+func TestPlaintextToARemoteHostNeedsAnExplicitOptIn(t *testing.T) {
+	clearUpstreamEnv(t)
+	t.Setenv(HotelURLEnv, "http://hotel-service:3001")
+
+	_, err := UpstreamsFromEnv()
+	if err == nil || !strings.Contains(err.Error(), AllowPlaintextEnv) {
+		t.Fatalf("http:// to a remote host was accepted without %s (err: %v)", AllowPlaintextEnv, err)
+	}
+
+	t.Setenv(AllowPlaintextEnv, "true")
+	u, err := UpstreamsFromEnv()
+	if err != nil || u.Hotel != "http://hotel-service:3001" {
+		t.Fatalf("with %s=true: got %q, %v", AllowPlaintextEnv, u.Hotel, err)
+	}
+}
+
+func TestPlaintextToThisMachineIsAllowed(t *testing.T) {
+	for _, value := range []string{"http://localhost:3001", "http://127.0.0.1:3001", "http://[::1]:3001"} {
+		t.Run(value, func(t *testing.T) {
+			clearUpstreamEnv(t)
+			t.Setenv(HotelURLEnv, value)
+			if _, err := UpstreamsFromEnv(); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+func TestUpstreamsFromEnvRejectsBadValues(t *testing.T) {
 	cases := map[string]string{
 		"no scheme":    "hotel-service:3001",
 		"wrong scheme": "ftp://hotel-service",
 		"no host":      "http://",
-		"userinfo":     "http://someone@hotel-service",
-		"query":        "http://hotel-service?x=1",
+		"userinfo":     "https://someone@hotel-service",
+		"query":        "https://hotel-service?x=1",
+		"base path":    "https://hotel-service/api/v1",
 		"unparseable":  "http://[::1",
 	}
 	for name, value := range cases {
 		t.Run(name, func(t *testing.T) {
+			clearUpstreamEnv(t)
 			t.Setenv(HotelURLEnv, value)
-			t.Setenv(BookingURLEnv, "")
-			t.Setenv(ReviewURLEnv, "")
 
 			_, err := UpstreamsFromEnv()
 			if err == nil {
@@ -69,6 +107,42 @@ func TestUpstreamsFromEnvRejectsBadURLs(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), HotelURLEnv) {
 				t.Fatalf("error %q does not name %s", err, HotelURLEnv)
+			}
+		})
+	}
+
+	t.Run("bad opt-in value", func(t *testing.T) {
+		clearUpstreamEnv(t)
+		t.Setenv(AllowPlaintextEnv, "yes please")
+		if _, err := UpstreamsFromEnv(); err == nil {
+			t.Fatal("a non-boolean opt-in was accepted")
+		}
+	})
+}
+
+// The configured URL goes through the real proxy: the service must receive the
+// request path exactly once, with no "//", whether or not the URL ends in "/".
+func TestConfiguredUpstreamForwardsTheExactPath(t *testing.T) {
+	for _, suffix := range []string{"", "/"} {
+		t.Run("suffix "+suffix, func(t *testing.T) {
+			var gotPath string
+			backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotPath = r.URL.Path
+			}))
+			t.Cleanup(backend.Close)
+
+			clearUpstreamEnv(t)
+			t.Setenv(HotelURLEnv, backend.URL+suffix) // httptest serves on 127.0.0.1
+			u, err := UpstreamsFromEnv()
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			req := httptest.NewRequest(http.MethodGet, "/hotelService/api/v1/hotels/search", nil)
+			utils.ProxyToService(u.Hotel, "/hotelService", "")(httptest.NewRecorder(), req)
+
+			if gotPath != "/api/v1/hotels/search" {
+				t.Fatalf("service received path %q, want /api/v1/hotels/search", gotPath)
 			}
 		})
 	}
