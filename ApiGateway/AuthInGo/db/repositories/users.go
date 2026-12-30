@@ -204,8 +204,6 @@ func (u *UserRepositoryImpl) Create(username string, email string, hashedPasswor
 		Email:    email,
 	}
 
-	fmt.Println("User created successfully", user)
-
 	return user, nil
 }
 
@@ -233,7 +231,6 @@ func (u *UserRepositoryImpl) GetById(id string) (*models.User, error) {
 		}
 	}
 	// step 4 : Return the user
-	fmt.Println("User fetched successfully:", user)
 	return user, nil
 }
 
@@ -256,7 +253,6 @@ func (u *UserRepositoryImpl) GetByEmail(email string) (*models.User, error) {
 			return nil, err
 		}
 	}
-	fmt.Println("User fetched successfully:", user)
 	return user, nil
 }
 

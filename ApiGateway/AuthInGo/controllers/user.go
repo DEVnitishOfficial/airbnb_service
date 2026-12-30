@@ -59,8 +59,6 @@ func (uc *UserController) GetAllUserController(w http.ResponseWriter, r *http.Re
 		return
 	}
 	utils.WriteJSONSuccessResponse(w, http.StatusOK, "User fetched successfully", user)
-	fmt.Println("User fetched successfully:", user)
-
 }
 
 // GetProfile returns the signed-in user. It ignores any id in the request, so
@@ -97,7 +95,6 @@ func (uc *UserController) writeUser(w http.ResponseWriter, userId string) {
 		return
 	}
 	utils.WriteJSONSuccessResponse(w, http.StatusOK, "User fetched successfully", user)
-	fmt.Println("User fetched successfully:", user)
 }
 
 func (uc *UserController) CreateUser(w http.ResponseWriter, r *http.Request) {

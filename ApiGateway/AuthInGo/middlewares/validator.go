@@ -24,8 +24,6 @@ func UserLoginRequestValidator(next http.Handler) http.Handler {
 			return
 		}
 
-		fmt.Println("UserLoginRequestValidator passed, payload:", payload)
-
 		ctx := context.WithValue(r.Context(), "payload", payload)
 
 		next.ServeHTTP(w, r.WithContext(ctx)) // call the next handler in the chain
@@ -47,8 +45,6 @@ func UserCreateRequestValidator(next http.Handler) http.Handler {
 			utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "validation failed", err)
 			return
 		}
-		fmt.Println("payload reveived for login", payload)
-
 		ctx := context.WithValue(r.Context(), "payload", payload) // create a new context with the payload
 
 		next.ServeHTTP(w, r.WithContext(ctx)) // call the next handler in the chain
