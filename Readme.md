@@ -179,6 +179,20 @@ Each service has a fixed default port, so they can all run on one machine. Every
 | Booking Service | 3005 | Hotel | `HOTEL_SERVICE_URL` |
 | Review Service | 8081 | Hotel, Gateway (user details) | `HOTEL_SERVICE_URL`, `AUTH_SERVICE_URL` |
 
+## **9. Run the whole backend with Docker**
+
+```sh
+cp .env.example .env    # then fill in the passwords and secrets (see the comments)
+docker compose up --build
+```
+
+This starts MySQL, Redis, Elasticsearch, every service, and a one-shot migration job per database. Each service waits for its database migrations to finish before it starts. Only the gateway is published, at `http://localhost:3000` and to this machine only (set `GATEWAY_BIND` to change that); everything else is reachable only inside the Compose network.
+
+* **Images:** multi-stage builds. The TypeScript services run compiled JavaScript (`node dist/server.js`) with production dependencies only; the Go services are static binaries on a distroless base. Every container runs as a non-root user.
+* **Databases:** one MySQL database and user per service, created on first start (`docker/mysql`). Services connect over TLS (`DB_TLS=skip-verify`), which MySQL 8.4's default sign-in requires.
+* **Memory:** about 2.5 GB for Docker. On a smaller machine, set `ES_HEAP=256m` in `.env`.
+* **Reset everything:** `docker compose down -v` deletes the containers and the data volumes.
+
 ---
 
 ✅ **Summary:**

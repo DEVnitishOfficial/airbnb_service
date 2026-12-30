@@ -1,0 +1,220 @@
+# The whole backend on one machine: `docker compose up --build`.
+#
+# Only the gateway is published (port 3000). The services, MySQL, Redis and
+# Elasticsearch are reachable only from inside the `backend` network.
+#
+# Secrets come from a .env file next to this one (copy .env.example). Compose
+# refuses to start if a required one is missing.
+
+name: airbnb
+
+x-node-service: &node-service
+  restart: unless-stopped
+  networks: [backend]
+
+# Services call each other over plain HTTP inside the private Compose network on
+# this one host, so that is allowed explicitly (see the services' .env.example).
+x-plaintext: &plaintext
+  ALLOW_PLAINTEXT_SERVICE_URLS: "true"
+
+# MySQL 8.4 signs users in with caching_sha2_password, which needs TLS on first
+# connect. MySQL serves its auto-generated self-signed certificate, so the
+# services encrypt without verifying it (fine on this private network; use
+# DB_TLS=true with a CA-signed certificate for a managed database).
+x-db-tls: &db-tls
+  DB_TLS: skip-verify
+
+services:
+  # ---------------------------------------------------------------- infrastructure
+
+  mysql:
+    # mysql:8.4 plus the script that creates one database and user per service
+    build: ./docker/mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?set AUTH_DB_PASSWORD in .env}
+      HOTEL_DB_PASSWORD: ${HOTEL_DB_PASSWORD:?set HOTEL_DB_PASSWORD in .env}
+      BOOKING_DB_PASSWORD: ${BOOKING_DB_PASSWORD:?set BOOKING_DB_PASSWORD in .env}
+      REVIEW_DB_PASSWORD: ${REVIEW_DB_PASSWORD:?set REVIEW_DB_PASSWORD in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      # Over TCP: during first-start initialization MySQL runs a temporary server without networking
+      test: ["CMD-SHELL", 'mysqladmin ping -h 127.0.0.1 -uroot -p"$$MYSQL_ROOT_PASSWORD" --silent']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks: [backend]
+
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.0@sha256:e1e66bfabae0fd03a0a36651a9bb198e7f061e0c99f457a6203b116e053e9cdb
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      # Reachable only inside the private network, so no TLS or login locally
+      xpack.security.enabled: "false"
+      # Java heap; the container uses roughly twice this. Lower it (e.g. 256m) on small machines.
+      ES_JAVA_OPTS: -Xms${ES_HEAP:-512m} -Xmx${ES_HEAP:-512m}
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    healthcheck:
+      # The URL is quoted: unquoted, the shell treats & as "run in background" and
+      # the check would always pass
+      test:
+        [
+          "CMD-SHELL",
+          'curl -fs "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s"',
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+    networks: [backend]
+
+  # ---------------------------------------------- migrations (run once, then exit)
+
+  gateway-migrate:
+    build: { context: ./ApiGateway/AuthInGo, target: migrate }
+    environment:
+      GOOSE_DBSTRING: auth:${AUTH_DB_PASSWORD}@tcp(mysql:3306)/airbnb_auth?parseTime=true&tls=skip-verify&multiStatements=true
+    depends_on:
+      mysql: { condition: service_healthy }
+    networks: [backend]
+
+  hotel-migrate:
+    build: { context: ./HotelService, target: migrate }
+    environment:
+      <<: *db-tls
+      DB_HOST: mysql
+      DB_USER: hotel
+      DB_PASSWORD: ${HOTEL_DB_PASSWORD}
+      DB_NAME: airbnb_hotel
+    depends_on:
+      mysql: { condition: service_healthy }
+    networks: [backend]
+
+  booking-migrate:
+    build: { context: ./BookingService, target: migrate }
+    environment:
+      DATABASE_URL: mysql://booking:${BOOKING_DB_PASSWORD}@mysql:3306/airbnb_booking
+    depends_on:
+      mysql: { condition: service_healthy }
+    networks: [backend]
+
+  review-migrate:
+    build: { context: ./ReviewService, target: migrate }
+    environment:
+      GOOSE_DBSTRING: review:${REVIEW_DB_PASSWORD}@tcp(mysql:3306)/airbnb_review?parseTime=true&tls=skip-verify&multiStatements=true
+    depends_on:
+      mysql: { condition: service_healthy }
+    networks: [backend]
+
+  # ---------------------------------------------------------------------- services
+
+  gateway:
+    build: { context: ./ApiGateway/AuthInGo, target: runtime }
+    restart: unless-stopped
+    ports:
+      # This machine only by default. Set GATEWAY_BIND=0.0.0.0 to expose it to the
+      # network, behind a TLS-terminating proxy: logins and tokens travel over it.
+      - "${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-3000}:3000"
+    environment:
+      <<: [*plaintext, *db-tls]
+      PORT: ":3000"
+      DB_USER: auth
+      DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      DB_ADDR: mysql:3306
+      DBName: airbnb_auth
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?set INTERNAL_SERVICE_TOKEN in .env}
+      HOTEL_SERVICE_URL: http://hotel-service:3001
+      BOOKING_SERVICE_URL: http://booking-service:3005
+      REVIEW_SERVICE_URL: http://review-service:8081
+    depends_on:
+      gateway-migrate: { condition: service_completed_successfully }
+    networks: [backend]
+
+  hotel-service:
+    <<: *node-service
+    build: { context: ./HotelService, target: runtime }
+    environment:
+      <<: *db-tls
+      PORT: "3001"
+      DB_HOST: mysql
+      DB_USER: hotel
+      DB_PASSWORD: ${HOTEL_DB_PASSWORD}
+      DB_NAME: airbnb_hotel
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      ES_NODE: http://elasticsearch:9200
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+    depends_on:
+      hotel-migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      elasticsearch: { condition: service_healthy }
+
+  booking-service:
+    <<: *node-service
+    build: { context: ./BookingService, target: runtime }
+    environment:
+      <<: *plaintext
+      PORT: "3005"
+      DATABASE_URL: mysql://booking:${BOOKING_DB_PASSWORD}@mysql:3306/airbnb_booking
+      REDIS_SERVER_URL: redis://redis:6379
+      HOTEL_SERVICE_URL: http://hotel-service:3001
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+    depends_on:
+      booking-migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  notification-service:
+    <<: *node-service
+    build: { context: ./NotificationService, target: runtime }
+    environment:
+      PORT: "3003"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      MAIL_USER: ${MAIL_USER:-}
+      MAIL_PASS: ${MAIL_PASS:-}
+    depends_on:
+      redis: { condition: service_healthy }
+
+  review-service:
+    build: { context: ./ReviewService, target: runtime }
+    restart: unless-stopped
+    environment:
+      <<: [*plaintext, *db-tls]
+      PORT: ":8081"
+      DB_USER: review
+      DB_PASSWORD: ${REVIEW_DB_PASSWORD}
+      DB_ADDR: mysql:3306
+      DBName: airbnb_review
+      APP_MODE: prod
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+      HOTEL_SERVICE_URL: http://hotel-service:3001/api/v1
+      AUTH_SERVICE_URL: http://gateway:3000
+    depends_on:
+      review-migrate: { condition: service_completed_successfully }
+    networks: [backend]
+
+networks:
+  backend:
+
+volumes:
+  mysql-data:
+  redis-data:
+  es-data:
