@@ -1,10 +1,7 @@
 package utils
 
 import (
-	"bytes"
 	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
 
 	"github.com/go-playground/validator/v10"
@@ -50,20 +47,9 @@ func WriteJSONErrorResponse(w http.ResponseWriter, status int, message string, e
 	return WriteJSONResponse(w, status, response)
 }
 
+// ReadJSONBody decodes the request body into result. It never logs the body:
+// sign-up and login bodies carry plaintext passwords.
 func ReadJSONBody(r *http.Request, result any) error {
-	// Read the raw body into bytes
-	bodyBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		return fmt.Errorf("failed to read body: %w", err)
-	}
-
-	// Log the raw body as string (what Postman/client sent)
-	fmt.Println("Incoming Request Body:", string(bodyBytes))
-
-	// Reset r.Body so it can be read again by the decoder
-	r.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
-
-	// Decode JSON
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	return decoder.Decode(result)
