@@ -32,6 +32,8 @@ model Booking{
   totalGuests       Int
   idempotencyKey    IdempotencyKey? // idempotencyKey is a virtual field that references the IdempotencyKey model, that's why it will not appear in the database.
   // Here idempotency key references the IdempotencyKey model which will provide a unique key for each booking request to ensure idempotency.
+
+  @@map("bookings") // explicit lower-case table name: MySQL on Linux treats table names as case-sensitive
 }
 model IdempotencyKey {
   id                Int              @id @default(autoincrement())
@@ -43,6 +45,8 @@ model IdempotencyKey {
   booking           Booking?         @relation(fields: [bookingId], references: [id]) // booking is a virtual field that references the Booking model to make a relationship, that's why it will not appear in the database.
   // The bookingId field is a foreign key that references the Booking model, allowing us to link the idempotency key to a specific booking.
   // Here, relation is like booking shows ---> Booking.id, from Booking model, and bookingId is a foreign key that references the Booking model.
+
+  @@map("idempotency_keys")
 }
 enum BookingStatus{
   PENDING

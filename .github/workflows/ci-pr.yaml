@@ -114,6 +114,33 @@ jobs:
           SERVICE: ${{ matrix.service }}
         run: task "check:$SERVICE"
 
+      # CI runs on Linux, where MySQL table names are case-sensitive (unlike Windows and macOS). Apply
+      # BookingService's migrations to a real server and fail if they don't produce the Prisma schema.
+      - name: Check BookingService migrations on MySQL
+        if: matrix.service == 'booking'
+        working-directory: BookingService
+        env:
+          DATABASE_URL: mysql://root:test@127.0.0.1:3306/booking
+        run: |
+          docker run -d --name booking-mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=test -e MYSQL_DATABASE=booking \
+            mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+          ready=0
+          for _ in $(seq 1 60); do
+            if docker exec booking-mysql mysqladmin ping -h 127.0.0.1 -uroot -ptest --silent 2>/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != 1 ]; then
+            echo "::error::MySQL did not become ready"
+            docker logs booking-mysql
+            exit 1
+          fi
+          npx prisma migrate deploy
+          npx prisma migrate diff --from-schema-datasource src/prisma/schema.prisma \
+            --to-schema-datamodel src/prisma/schema.prisma --exit-code
+
   go:
     needs: changes
     if: needs.changes.outputs.go != '[]'
