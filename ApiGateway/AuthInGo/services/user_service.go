@@ -5,9 +5,28 @@ import (
 	"AuthInGo/dto"
 	"AuthInGo/models"
 	"AuthInGo/utils"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strconv"
 )
+
+// ErrInvalidCredentials is returned for an unknown email and for a wrong
+// password alike, so a failed login does not reveal which emails have accounts.
+var ErrInvalidCredentials = errors.New("invalid email or password")
+
+// ErrEmailTaken means the email already has an account.
+var ErrEmailTaken = db.ErrEmailTaken
+
+// A bcrypt hash of a random value, compared against when the email is unknown,
+// so that answer takes as long as a wrong password and timing gives nothing away.
+var dummyHash = func() string {
+	h, err := utils.HashedPassword("not the password of any account")
+	if err != nil {
+		panic(fmt.Sprintf("hash dummy password: %v", err))
+	}
+	return h
+}()
 
 // TokenIssuer signs an access token for a user who has just signed in.
 type TokenIssuer interface {
@@ -91,16 +110,19 @@ func (u *UserServiceImpl) LoginUser(payload *dto.LoginUserRequestDto) (string, e
 	fmt.Println("Getting user by email")
 	user, err := u.userRepository.GetByEmail(email)
 
-	// step:2 if user not exist, return the error
+	// step:2 an unknown email gets the same answer, after the same bcrypt work,
+	// as a wrong password
+	if errors.Is(err, sql.ErrNoRows) {
+		utils.CheckPasswordHash(password, dummyHash)
+		return "", ErrInvalidCredentials
+	}
 	if err != nil {
-		fmt.Println("User not found")
-		return "", err
+		return "", fmt.Errorf("load user for login: %w", err)
 	}
 
 	// step:3 if user exist, check password using utils.checkPasswordHash
 	if !utils.CheckPasswordHash(password, user.Password) {
-		fmt.Println("Invalid password")
-		return "", fmt.Errorf("invalid password")
+		return "", ErrInvalidCredentials
 	}
 
 	// step:4 if password matches, print a JWT token else return error saying password not match

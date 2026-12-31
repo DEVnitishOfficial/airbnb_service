@@ -9,6 +9,7 @@ import (
 	"AuthInGo/requestctx"
 	services "AuthInGo/services"
 	"AuthInGo/utils"
+	"errors"
 	"fmt"
 	"net/http"
 )
@@ -104,11 +105,17 @@ func (uc *UserController) CreateUser(w http.ResponseWriter, r *http.Request) {
 
 	user, err := uc.userService.CreateUser(&payload)
 
-	if err != nil {
-		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to create user", err)
+	if errors.Is(err, services.ErrEmailTaken) {
+		utils.WriteJSONErrorResponse(w, http.StatusConflict, "Failed to create user", err)
 		return
 	}
-	utils.WriteJSONSuccessResponse(w, http.StatusOK, "User created successfully", user)
+	if err != nil {
+		// Database details stay in the logs, not in the response
+		fmt.Println("Failed to create user:", err)
+		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to create user", errors.New("internal error"))
+		return
+	}
+	utils.WriteJSONSuccessResponse(w, http.StatusCreated, "User created successfully", user)
 }
 
 func (uc *UserController) LoginUser(w http.ResponseWriter, r *http.Request) {
@@ -119,8 +126,13 @@ func (uc *UserController) LoginUser(w http.ResponseWriter, r *http.Request) {
 
 	jwtToken, err := uc.userService.LoginUser(&payload)
 
+	if errors.Is(err, services.ErrInvalidCredentials) {
+		utils.WriteJSONErrorResponse(w, http.StatusUnauthorized, "Failed to login user", err)
+		return
+	}
 	if err != nil {
-		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to login user", err)
+		fmt.Println("Failed to login user:", err)
+		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to login user", errors.New("internal error"))
 		return
 	}
 

@@ -4,6 +4,8 @@ import (
 	"AuthInGo/dto"
 	"AuthInGo/models"
 	"AuthInGo/requestctx"
+	services "AuthInGo/services"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -17,6 +19,7 @@ import (
 // a response includes something it should not.
 type fakeUserService struct {
 	requestedID string
+	err         error // returned by CreateUser and LoginUser when set
 }
 
 func fullUser(id int64) *models.User {
@@ -50,11 +53,17 @@ func (f *fakeUserService) GetAllUserService() ([]*models.User, error) {
 }
 
 func (f *fakeUserService) CreateUser(*dto.CreateUserRequestDto) (*models.User, error) {
-	return nil, errors.New("not used")
+	if f.err != nil {
+		return nil, f.err
+	}
+	return fullUser(9), nil
 }
 
 func (f *fakeUserService) LoginUser(*dto.LoginUserRequestDto) (string, error) {
-	return "", errors.New("not used")
+	if f.err != nil {
+		return "", f.err
+	}
+	return "token", nil
 }
 
 func signedIn(req *http.Request, userID string) *http.Request {
@@ -140,5 +149,50 @@ func TestBulkUserInfoRejectsEmptyAndOversizedRequests(t *testing.T) {
 				t.Fatalf("status = %d, want 400", rec.Code)
 			}
 		})
+	}
+}
+
+func withPayload(req *http.Request, payload any) *http.Request {
+	return req.WithContext(context.WithValue(req.Context(), "payload", payload)) //nolint:staticcheck // the validator middleware uses this key
+}
+
+func TestLoginStatusCodes(t *testing.T) {
+	cases := []struct {
+		name     string
+		err      error
+		want     int
+		leaksErr string
+	}{
+		{"signed in", nil, http.StatusOK, ""},
+		{"bad credentials", services.ErrInvalidCredentials, http.StatusUnauthorized, ""},
+		{"database down", errors.New("dial tcp 10.0.0.5:3306: connection refused"), http.StatusInternalServerError, "10.0.0.5"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			uc := NewUserController(&fakeUserService{err: c.err})
+			rec := httptest.NewRecorder()
+			uc.LoginUser(rec, withPayload(httptest.NewRequest(http.MethodPost, "/signin", nil), dto.LoginUserRequestDto{}))
+			if rec.Code != c.want {
+				t.Fatalf("status = %d, want %d", rec.Code, c.want)
+			}
+			if c.leaksErr != "" && strings.Contains(rec.Body.String(), c.leaksErr) {
+				t.Fatalf("response leaks the database error: %s", rec.Body)
+			}
+		})
+	}
+}
+
+func TestSignupStatusCodes(t *testing.T) {
+	for err, want := range map[error]int{
+		nil:                    http.StatusCreated,
+		services.ErrEmailTaken: http.StatusConflict,
+		errors.New("db down"):  http.StatusInternalServerError,
+	} {
+		uc := NewUserController(&fakeUserService{err: err})
+		rec := httptest.NewRecorder()
+		uc.CreateUser(rec, withPayload(httptest.NewRequest(http.MethodPost, "/signup", nil), dto.CreateUserRequestDto{}))
+		if rec.Code != want {
+			t.Errorf("err %v: status = %d, want %d", err, rec.Code, want)
+		}
 	}
 }

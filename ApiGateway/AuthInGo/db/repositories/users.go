@@ -3,9 +3,19 @@ package db
 import (
 	"AuthInGo/models"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/go-sql-driver/mysql"
 )
+
+// ErrEmailTaken means another account already uses the email (users.email is
+// unique; the column's collation makes the check case-insensitive).
+var ErrEmailTaken = errors.New("an account with this email already exists")
+
+// MySQL's error number for a duplicate key
+const mysqlDuplicateEntry = 1062
 
 // Similir kind of implementation done in typescript for better understanding of go code.
 /*
@@ -167,8 +177,10 @@ func (u *UserRepositoryImpl) Create(username string, email string, hashedPasswor
 	query := "INSERT INTO users (username, email, password) VALUES (?, ?, ?)"
 	result, err := u.db.Exec(query, username, email, hashedPassword)
 
-	fmt.Println("printing the  result after executing query>>>>", result)
-
+	var mysqlErr *mysql.MySQLError
+	if errors.As(err, &mysqlErr) && mysqlErr.Number == mysqlDuplicateEntry {
+		return nil, ErrEmailTaken
+	}
 	if err != nil {
 		fmt.Println("Error inserting user:", err)
 		return nil, err
