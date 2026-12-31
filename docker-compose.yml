@@ -211,6 +211,7 @@ services:
       APP_MODE: prod
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
       HOTEL_SERVICE_URL: http://hotel-service:3001/api/v1
+      BOOKING_SERVICE_URL: http://booking-service:3005
       AUTH_SERVICE_URL: http://gateway:3000
     depends_on:
       review-migrate: { condition: service_completed_successfully }

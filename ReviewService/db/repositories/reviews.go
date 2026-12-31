@@ -6,11 +6,20 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/go-sql-driver/mysql"
 )
 
 // ErrReviewNotFound means no live review matched (it may not exist, may be
 // deleted, or may belong to someone else).
 var ErrReviewNotFound = errors.New("review not found")
+
+// ErrBookingAlreadyReviewed means the booking has a review already (the
+// booking_id column is unique).
+var ErrBookingAlreadyReviewed = errors.New("this booking already has a review")
+
+// MySQL's error number for a duplicate key
+const mysqlDuplicateEntry = 1062
 
 type ReviewRepository interface {
 	GetByID(ctx context.Context, id int64) (*models.Review, error)
@@ -85,6 +94,10 @@ func (r *ReviewRepositoryImpl) Create(userId int64, bookingId int64, hotelId int
 	query := "INSERT INTO reviews (user_id, booking_id, hotel_id, comment, rating) VALUES (?, ?, ?, ?, ?)"
 	result, err := r.db.Exec(query, userId, bookingId, hotelId, comment, rating)
 
+	var mysqlErr *mysql.MySQLError
+	if errors.As(err, &mysqlErr) && mysqlErr.Number == mysqlDuplicateEntry {
+		return nil, ErrBookingAlreadyReviewed
+	}
 	if err != nil {
 		fmt.Println("Error creating review:", err)
 		return nil, err

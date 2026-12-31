@@ -56,10 +56,10 @@ func (rc *ReviewController) CreateReview(w http.ResponseWriter, r *http.Request)
 
 	fmt.Println("Payload received:", payload)
 
-	review, err := rc.ReviewService.CreateReview(&payload)
+	review, err := rc.ReviewService.CreateReview(r.Context(), &payload)
 
 	if err != nil {
-		utils.WriteJsonErrorResponse(w, http.StatusInternalServerError, "Failed to create review", err)
+		writeCreateReviewError(w, err)
 		return
 	}
 
@@ -194,6 +194,27 @@ func (rc *ReviewController) GetReviewsByBookingId(w http.ResponseWriter, r *http
 
 	utils.WriteJsonSuccessResponse(w, http.StatusOK, "Reviews fetched successfully", reviews)
 	fmt.Println("Reviews fetched successfully for booking ID:", bookingId, "count:", len(reviews))
+}
+
+// writeCreateReviewError maps why a review was refused to a status code.
+func writeCreateReviewError(w http.ResponseWriter, err error) {
+	const message = "Failed to create review"
+	switch {
+	case errors.Is(err, services.ErrBookingNotFound):
+		utils.WriteJsonErrorResponse(w, http.StatusNotFound, message, err)
+	case errors.Is(err, services.ErrNotBookingOwner):
+		utils.WriteJsonErrorResponse(w, http.StatusForbidden, message, err)
+	case errors.Is(err, services.ErrBookingHotelMismatch):
+		utils.WriteJsonErrorResponse(w, http.StatusBadRequest, message, err)
+	case errors.Is(err, services.ErrBookingNotReviewable),
+		errors.Is(err, services.ErrStayNotFinished),
+		errors.Is(err, services.ErrBookingAlreadyReviewed):
+		utils.WriteJsonErrorResponse(w, http.StatusConflict, message, err)
+	default:
+		// BookingService or database details stay in the logs, not in the response.
+		fmt.Println(message+":", err)
+		utils.WriteJsonErrorResponse(w, http.StatusInternalServerError, message, errors.New("internal error"))
+	}
 }
 
 // writeOwnedReviewError maps the errors of an edit or delete to a status code.

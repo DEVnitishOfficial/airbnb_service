@@ -2,6 +2,7 @@ package services
 
 import (
 	. "ReviewService/api"
+	clients "ReviewService/client"
 	db "ReviewService/db/repositories"
 	"ReviewService/dto"
 	"ReviewService/models"
@@ -10,17 +11,42 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 )
 
 var (
 	ErrInvalidReviewID = errors.New("invalid review ID")
 	ErrReviewNotFound  = db.ErrReviewNotFound
 	ErrNotReviewOwner  = errors.New("review belongs to another user")
+
+	// Why a booking cannot be reviewed
+	ErrBookingNotFound        = clients.ErrBookingNotFound
+	ErrNotBookingOwner        = errors.New("booking belongs to another user")
+	ErrBookingHotelMismatch   = errors.New("booking is for a different hotel")
+	ErrBookingNotReviewable   = errors.New("only a confirmed booking can be reviewed")
+	ErrStayNotFinished        = errors.New("a booking can be reviewed only after check-out")
+	ErrBookingAlreadyReviewed = db.ErrBookingAlreadyReviewed
 )
+
+// Booking statuses whose guest may review the stay, once check-out has passed.
+// PENDING, CANCELLED, EXPIRED, FAILED and REFUNDED bookings never had one.
+var reviewableStatuses = map[string]bool{
+	"CONFIRMED":   true,
+	"CHECKED_IN":  true,
+	"CHECKED_OUT": true,
+	"COMPLETED":   true,
+}
+
+// BookingLookup fetches a booking from BookingService.
+type BookingLookup interface {
+	GetBooking(ctx context.Context, bookingID int64) (*clients.Booking, error)
+}
 
 type ReviewService interface {
 	GetReviewById(ctx context.Context, id string) (*models.Review, error)
-	CreateReview(payload *dto.CreateReviewRequestDTO) (*models.Review, error)
+	// CreateReview checks the booking with BookingService first: it must be the
+	// reviewer's, for that hotel, confirmed, and past check-out.
+	CreateReview(ctx context.Context, payload *dto.CreateReviewRequestDTO) (*models.Review, error)
 	// UpdateReview and DeleteReview act for userID and only on their own reviews.
 	UpdateReview(ctx context.Context, id string, userID int64, payload *dto.UpdateReviewRequestDTO) (*models.Review, error)
 	DeleteReview(ctx context.Context, id string, userID int64) error
@@ -32,11 +58,15 @@ type ReviewService interface {
 
 type ReviewServiceImpl struct {
 	reviewRepository db.ReviewRepository
+	bookings         BookingLookup
+	now              func() time.Time
 }
 
-func NewReviewService(_reviewRepository db.ReviewRepository) ReviewService {
+func NewReviewService(_reviewRepository db.ReviewRepository, bookings BookingLookup) ReviewService {
 	return &ReviewServiceImpl{
 		reviewRepository: _reviewRepository,
+		bookings:         bookings,
+		now:              time.Now,
 	}
 }
 
@@ -57,12 +87,16 @@ func (r *ReviewServiceImpl) GetReviewById(ctx context.Context, id string) (*mode
 	return review, nil
 }
 
-func (r *ReviewServiceImpl) CreateReview(payload *dto.CreateReviewRequestDTO) (*models.Review, error) {
+func (r *ReviewServiceImpl) CreateReview(ctx context.Context, payload *dto.CreateReviewRequestDTO) (*models.Review, error) {
 	fmt.Println("Creating review in ReviewService")
 
 	// Validate rating range
 	if payload.Rating < 1 || payload.Rating > 5 {
 		return nil, fmt.Errorf("rating must be between 1 and 5")
+	}
+
+	if err := r.checkReviewable(ctx, payload); err != nil {
+		return nil, err
 	}
 
 	// Call the repository to create the review
@@ -74,6 +108,30 @@ func (r *ReviewServiceImpl) CreateReview(payload *dto.CreateReviewRequestDTO) (*
 
 	fmt.Println("Review created successfully:", review)
 	return review, nil
+}
+
+// checkReviewable allows a review only of the reviewer's own stay at that hotel,
+// confirmed and already checked out. One review per booking is enforced by
+// the unique booking_id column, which also covers two requests at once.
+func (r *ReviewServiceImpl) checkReviewable(ctx context.Context, payload *dto.CreateReviewRequestDTO) error {
+	booking, err := r.bookings.GetBooking(ctx, payload.BookingId)
+	if err != nil {
+		if errors.Is(err, clients.ErrBookingNotFound) {
+			return ErrBookingNotFound
+		}
+		return fmt.Errorf("check booking %d: %w", payload.BookingId, err)
+	}
+	switch {
+	case booking.UserID != payload.UserId:
+		return ErrNotBookingOwner
+	case booking.HotelID != payload.HotelId:
+		return ErrBookingHotelMismatch
+	case !reviewableStatuses[booking.Status]:
+		return ErrBookingNotReviewable
+	case r.now().Before(booking.CheckOutDate):
+		return ErrStayNotFinished
+	}
+	return nil
 }
 
 // ownedReviewID parses id and checks that the review exists and belongs to

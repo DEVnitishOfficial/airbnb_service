@@ -64,6 +64,10 @@ func (app *Application) Run() (err error) {
 	if err != nil {
 		return err
 	}
+	bookingServiceURL, err := env.GetBaseURL("BOOKING_SERVICE_URL", "http://localhost:3005")
+	if err != nil {
+		return err
+	}
 	authServiceURL, err := env.GetBaseURL("AUTH_SERVICE_URL", api.DefaultAuthServiceURL)
 	if err != nil {
 		return err
@@ -84,7 +88,7 @@ func (app *Application) Run() (err error) {
 	}()
 
 	rr := repo.NewReviewRepository(db)
-	rs := services.NewReviewService(rr)
+	rs := services.NewReviewService(rr, clients.NewBookingClient(bookingServiceURL, internalToken))
 	rc := controllers.NewReviewController(rs)
 	rRouter := router.NewReviewRouter(rc)
 

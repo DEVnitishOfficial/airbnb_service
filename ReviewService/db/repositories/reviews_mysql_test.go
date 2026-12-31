@@ -20,6 +20,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +29,7 @@ import (
 	"github.com/go-sql-driver/mysql"
 )
 
-const migrationFile = "../migrations/20250101000000_create_reviews_table.sql"
+const migrationsDir = "../migrations"
 
 // newTestDB creates an empty database with the reviews table and returns a
 // pool configured like production.
@@ -75,17 +77,24 @@ func newTestDB(t *testing.T) *sql.DB {
 		}
 	})
 
-	if _, err := db.Exec(upMigration(t)); err != nil {
-		t.Fatalf("apply migration: %v", err)
+	files, err := filepath.Glob(filepath.Join(migrationsDir, "*.sql"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("find migrations: %v (found %d)", err, len(files))
+	}
+	sort.Strings(files) // goose applies them in version order
+	for _, file := range files {
+		if _, err := db.Exec(upMigration(t, file)); err != nil {
+			t.Fatalf("apply migration %s: %v", file, err)
+		}
 	}
 	return db
 }
 
-// upMigration returns the goose "Up" statement of the reviews migration, so
-// the test schema is the real one.
-func upMigration(t *testing.T) string {
+// upMigration returns the goose "Up" statement of a migration, so the test
+// schema is the real one.
+func upMigration(t *testing.T, file string) string {
 	t.Helper()
-	raw, err := os.ReadFile(migrationFile)
+	raw, err := os.ReadFile(filepath.Clean(file)) // a file from migrationsDir
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +170,7 @@ func TestRoutesAgainstMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	internalToken := strings.Repeat("i", servicetoken.MinLength)
-	app := router.SetupRouter(internalToken, router.NewReviewRouter(controllers.NewReviewController(services.NewReviewService(r))))
+	app := router.SetupRouter(internalToken, router.NewReviewRouter(controllers.NewReviewController(services.NewReviewService(r, nil))))
 	target := fmt.Sprintf("/reviews/%d", review.Id)
 
 	send := func(method string, user int64, body string) int {
@@ -190,5 +199,21 @@ func TestRoutesAgainstMySQL(t *testing.T) {
 	}
 	if code := send(http.MethodDelete, author, ""); code != http.StatusNotFound {
 		t.Fatalf("second DELETE: %d, want 404", code)
+	}
+}
+
+func TestRepositoryAllowsOneReviewPerBooking(t *testing.T) {
+	db := newTestDB(t)
+	r := repo.NewReviewRepository(db)
+	if _, err := r.Create(author, 3, 4, "nice", 4); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := r.Create(author, 3, 4, "again", 5)
+	if !errors.Is(err, repo.ErrBookingAlreadyReviewed) {
+		t.Fatalf("second review of booking 3: err = %v, want ErrBookingAlreadyReviewed", err)
+	}
+	if _, err := r.Create(author, 9, 4, "another stay", 5); err != nil {
+		t.Fatalf("review of a different booking: %v", err)
 	}
 }
