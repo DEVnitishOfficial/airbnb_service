@@ -1,23 +1,36 @@
-import fs from "fs/promises"; // fs/promise --> reading file asynchronously
-import path from "path"; // solve the path seperator problem(windows : '\' and linux/macos:'/')
+import fs from "fs/promises";
+import path from "path";
 import Handlebars from "handlebars";
-import { internalServerError } from "../utils/errors/app.error";
 
-export async function renderMailTemplate(
-  templateId: string,
-  params: Record<string, any>,
-): Promise<string> {
-  const templatePath = path.join(__dirname, "mailer", `${templateId}.hbs`);
+// The only templates a job may name. The id becomes a file path, so anything
+// else (such as "../../.env") is refused before the disk is touched.
+export const TEMPLATE_IDS = [
+  "welcome",
+  "booking-pending",
+  "booking-confirmed",
+  "booking-expired",
+] as const;
+export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
-  try {
-    const content = await fs.readFile(templatePath, "utf-8");
-    const finalTemplate = Handlebars.compile(content);
-    return finalTemplate(params);
-  } catch (error) {
-    throw new internalServerError(`Template not found ${templateId}`);
-  }
+export function isTemplateId(id: string): id is TemplateId {
+  return (TEMPLATE_IDS as readonly string[]).includes(id);
 }
 
-// __dirname provide the absolute path of the current file like here path of templatePath is
-//  D:\INTERVIEW PREPERATION\SANKET_BACKEND\BACKENT_PROJECT\Airbnb\NotificationService\src\template\mailer\welcome.hbs
-// only __dirname provide till : D:\INTERVIEW PREPERATION\SANKET_BACKEND\BACKENT_PROJECT\Airbnb\NotificationService\src\template i.e wherever you are writing the code till that folder.
+const compiled = new Map<TemplateId, Handlebars.TemplateDelegate>();
+
+/** Renders a template to HTML. {{value}} is HTML-escaped by Handlebars. */
+export async function renderMailTemplate(
+  templateId: string,
+  params: Record<string, unknown>,
+): Promise<string> {
+  if (!isTemplateId(templateId)) {
+    throw new Error(`Unknown email template: ${JSON.stringify(templateId)}`);
+  }
+  let template = compiled.get(templateId);
+  if (!template) {
+    const content = await fs.readFile(path.join(__dirname, "mailer", `${templateId}.hbs`), "utf-8");
+    template = Handlebars.compile(content, { strict: true });
+    compiled.set(templateId, template);
+  }
+  return template(params);
+}

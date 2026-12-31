@@ -11,6 +11,7 @@ vi.mock("@prisma/client", () => ({
   }),
 }));
 vi.mock("node-cron", () => ({ default: { schedule: vi.fn(() => task) } }));
+vi.mock("../services/bookingEmails", () => ({ sendBookingEmail: vi.fn(async () => {}) }));
 vi.mock("axios", () => ({ default: { post: vi.fn() } }));
 vi.mock("../config", () => ({
   serverConfig: {
@@ -21,6 +22,7 @@ vi.mock("../config", () => ({
 
 import axios from "axios";
 import cron from "node-cron";
+import { sendBookingEmail } from "../services/bookingEmails";
 import {
   RELEASE_BATCH_SIZE,
   releaseExpiredBookings,
@@ -47,6 +49,25 @@ beforeEach(() => {
 });
 
 describe("releaseExpiredBookings", () => {
+  it("mails the guest once their expired booking's rooms are freed", async () => {
+    await releaseExpiredBookings(now);
+    expect(sendBookingEmail).toHaveBeenCalledWith("expired", { id: 11 });
+  });
+
+  it("does not mail again when another run already recorded the release", async () => {
+    prisma.booking.updateMany
+      .mockResolvedValueOnce({ count: 0 }) // nothing newly expired
+      .mockResolvedValueOnce({ count: 0 }); // release already recorded
+    await releaseExpiredBookings(now);
+    expect(sendBookingEmail).not.toHaveBeenCalled();
+  });
+
+  it("does not mail while the release keeps failing", async () => {
+    vi.mocked(axios.post).mockRejectedValue(new Error("hotel down"));
+    await releaseExpiredBookings(now);
+    expect(sendBookingEmail).not.toHaveBeenCalled();
+  });
+
   it("expires only bookings that are still pending and past their expiry", async () => {
     await releaseExpiredBookings(now);
 
@@ -62,7 +83,15 @@ describe("releaseExpiredBookings", () => {
 
     expect(prisma.booking.findMany).toHaveBeenCalledWith({
       where: { status: "EXPIRED", releaseAt: null },
-      select: { id: true },
+      select: {
+        id: true,
+        hotelId: true,
+        checkInDate: true,
+        checkOutDate: true,
+        bookingAmount: true,
+        expiredAt: true,
+        contactEmail: true,
+      },
       orderBy: { id: "asc" },
       take: RELEASE_BATCH_SIZE,
     });

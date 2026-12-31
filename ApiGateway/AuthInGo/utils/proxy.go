@@ -46,6 +46,12 @@ func ProxyToService(targetBaseUrl string, pathPrefix string, internalToken strin
 		if userId, ok := requestctx.UserID(r.Context()); ok {
 			r.Header.Set("X-User-ID", userId)
 		}
+		// The same for the email the token was issued to (BookingService
+		// mails the booking's status to it)
+		r.Header.Del("X-User-Email")
+		if email, ok := requestctx.Email(r.Context()); ok {
+			r.Header.Set("X-User-Email", email)
+		}
 
 		// Services accept a request only with the internal token. A client's
 		// copy is always dropped, and the real one is added only for our own

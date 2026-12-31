@@ -43,7 +43,36 @@ describe("booking routes take the caller from X-User-ID", () => {
 
     expect(res.status).toBe(201);
     expect(createBookingService).toHaveBeenCalledTimes(1);
-    expect(createBookingService).toHaveBeenCalledWith({ ...booking, userId: 7 });
+    expect(createBookingService).toHaveBeenCalledWith({
+      ...booking,
+      userId: 7,
+      contactEmail: null,
+    });
+  });
+
+  it("takes the contact email from the gateway's X-User-Email", async () => {
+    const res = await request(app)
+      .post("/api/v1/booking")
+      .set("X-User-ID", "7")
+      .set("X-User-Email", "guest@example.com")
+      .send(booking);
+
+    expect(res.status).toBe(201);
+    expect(createBookingService).toHaveBeenCalledWith(
+      expect.objectContaining({ contactEmail: "guest@example.com" }),
+    );
+  });
+
+  it("stores no contact email when the header is not an email", async () => {
+    await request(app)
+      .post("/api/v1/booking")
+      .set("X-User-ID", "7")
+      .set("X-User-Email", "not an email")
+      .send(booking);
+
+    expect(createBookingService).toHaveBeenCalledWith(
+      expect.objectContaining({ contactEmail: null }),
+    );
   });
 
   it("no longer requires userId in the body", async () => {

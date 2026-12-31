@@ -30,6 +30,7 @@ model Booking{
   roomCategoryId    Int
   status            BookingStatus     @default(PENDING)
   totalGuests       Int
+  contactEmail      String?           @db.VarChar(254) // the signed-in user's email (from the gateway); status mails go here
   idempotencyKey    IdempotencyKey? // idempotencyKey is a virtual field that references the IdempotencyKey model, that's why it will not appear in the database.
   // Here idempotency key references the IdempotencyKey model which will provide a unique key for each booking request to ensure idempotency.
 

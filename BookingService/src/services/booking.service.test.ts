@@ -18,6 +18,7 @@ vi.mock("../repositories/booking.repository", () => ({
   finalizeIdempotencyKey: vi.fn(),
   getIdemPotencyKeyWithLock: vi.fn(),
 }));
+vi.mock("./bookingEmails", () => ({ sendBookingEmail: vi.fn(async () => {}) }));
 vi.mock("../api/hotel.api", () => ({
   getAvailableRooms: vi.fn(),
   updateBookingIdToRoom: vi.fn(),
@@ -47,6 +48,7 @@ import {
   getIdemPotencyKeyWithLock,
 } from "../repositories/booking.repository";
 import PrismaClient from "../prisma/client";
+import { sendBookingEmail } from "./bookingEmails";
 import { confirmBookingService, createBookingService } from "./booking.service";
 
 const key = "key-1";
@@ -67,6 +69,15 @@ describe("confirmBookingService", () => {
     });
     expect(finalizeIdempotencyKey).toHaveBeenCalledWith(tx, key);
     expect(axios.post).not.toHaveBeenCalled();
+    expect(sendBookingEmail).toHaveBeenCalledWith("confirmed", { id: 11, status: "CONFIRMED" });
+  });
+
+  it("mails nothing when the confirmation fails", async () => {
+    vi.mocked(confirmPendingBooking).mockResolvedValue(null as never);
+    tx.booking.findUnique.mockResolvedValue({ id: 11, status: "EXPIRED" });
+
+    await expect(confirmBookingService(key, "7")).rejects.toMatchObject({ statusCode: 409 });
+    expect(sendBookingEmail).not.toHaveBeenCalled();
   });
 
   it("rejects another user with 403 and never releases the owner's rooms", async () => {
@@ -138,6 +149,7 @@ describe("confirmBookingService", () => {
 describe("createBookingService", () => {
   const input = {
     userId: 7,
+    contactEmail: "guest@example.com",
     hotelId: 4,
     totalGuests: 2,
     roomCategoryId: 3,
@@ -153,6 +165,19 @@ describe("createBookingService", () => {
         { id: 3, roomCategoryId: 3, dateOfAvailability: "2027-01-12", price: "3000.00" },
       ],
     });
+  });
+
+  it("stores the contact email and mails the pending booking", async () => {
+    await createBookingService({
+      ...input,
+      checkInDate: "2027-01-10" as unknown as Date,
+      checkOutDate: "2027-01-12" as unknown as Date,
+    });
+
+    expect(createBooking).toHaveBeenCalledWith(
+      expect.objectContaining({ contactEmail: "guest@example.com" }),
+    );
+    expect(sendBookingEmail).toHaveBeenCalledWith("pending", { id: 11 });
   });
 
   it("prices and reserves only the nights of the stay, in minor units", async () => {

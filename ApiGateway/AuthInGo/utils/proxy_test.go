@@ -50,6 +50,22 @@ func TestClientUserIDIsDroppedWithoutTokenUser(t *testing.T) {
 	}
 }
 
+func TestClientEmailIsReplacedByTokenEmail(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/svc/x", nil)
+	req.Header.Set("X-User-Email", "victim@example.com")
+	req = req.WithContext(requestctx.WithUser(req.Context(), "7", "u@example.com"))
+
+	if got := proxyThrough(t, req).Values("X-User-Email"); len(got) != 1 || got[0] != "u@example.com" {
+		t.Fatalf("backend X-User-Email = %v, want [u@example.com]", got)
+	}
+
+	anon := httptest.NewRequest(http.MethodGet, "/svc/x", nil)
+	anon.Header.Set("X-User-Email", "victim@example.com")
+	if got := proxyThrough(t, anon).Values("X-User-Email"); len(got) != 0 {
+		t.Fatalf("backend X-User-Email without a token user = %v, want none", got)
+	}
+}
+
 func TestInternalTokenIsSetForOwnServices(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/svc/things", nil)
 	req.Header.Set(servicetoken.Header, "forged-by-client")

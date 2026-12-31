@@ -28,6 +28,7 @@ import { serverConfig } from "../config";
 import { redlock } from "../config/redis.config";
 import { getAvailableRooms, updateBookingIdToRoom } from "../api/hotel.api";
 import axios from "axios";
+import { sendBookingEmail } from "./bookingEmails";
 import { ExecutionError } from "redlock";
 
 // Bookings that still hold, or may hold, their rooms
@@ -117,6 +118,7 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
         checkOutDate,
         roomCategoryId: createBookingDTO.roomCategoryId,
         expiredAt: new Date(Date.now() + PENDING_BOOKING_TTL_MS),
+        contactEmail: createBookingDTO.contactEmail,
       });
 
       const idempotencyKey = generateIdempotencyKey();
@@ -141,6 +143,7 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
         throw error;
       }
 
+      await sendBookingEmail("pending", booking);
       return {
         bookingId: booking.id,
         idempotencyKey: idempotencyKey,
@@ -174,7 +177,7 @@ export async function confirmBookingService(idempotencyKey: string, currentUserI
     throw new BadRequestError("Idempotency key or UserId not provided");
   }
 
-  return await PrismaClient.$transaction(async (tx) => {
+  const confirmed = await PrismaClient.$transaction(async (tx) => {
     // These checks run before anything else, and their errors reach the caller.
     // A request that fails them must not touch the booking or its rooms.
     const idempotencyKeyData = await getIdemPotencyKeyWithLock(tx, idempotencyKey);
@@ -211,6 +214,9 @@ export async function confirmBookingService(idempotencyKey: string, currentUserI
     }
     return booking;
   });
+  // After the commit: a mail is never sent for a confirmation that rolled back
+  await sendBookingEmail("confirmed", confirmed);
+  return confirmed;
 }
 
 async function whyNotConfirmable(tx: Prisma.TransactionClient, bookingId: number) {
