@@ -10,3 +10,7 @@ export const updateBookingIdToRoomsSchema = z.object({
   roomIds: z.array(z.number()).nonempty({ message: "roomIds cannot be empty" }),
   bookingId: z.number({ message: "bookingId required" }),
 });
+
+export const releaseRoomsSchema = z.object({
+  bookingId: z.number({ message: "bookingId required" }).int().positive(),
+});

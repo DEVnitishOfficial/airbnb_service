@@ -1,7 +1,8 @@
 import { CreationAttributes } from "sequelize";
 import Room from "../db/models/room";
+import RoomBooking from "../db/models/roomBooking";
 import BaseRepository from "./base.repository";
-import { Op } from "sequelize";
+import { Op, UniqueConstraintError } from "sequelize";
 import sequelize from "../db/models/sequelize";
 import { ConflictError } from "../utils/errors/app.error";
 
@@ -68,7 +69,8 @@ class RoomRepository extends BaseRepository<Room> {
     return await this.model.findAll({
       where: {
         roomCategoryId,
-        bookingId: null,
+        availableCount: { [Op.gt]: 0 },
+        deletedAt: null,
         dateOfAvailability: {
           [Op.between]: [checkInDate, checkOutDate],
         },
@@ -77,42 +79,66 @@ class RoomRepository extends BaseRepository<Room> {
   }
 
   /**
-   * Assigns the rooms to the booking only if every one of them is still free.
-   * The bookingId IS NULL predicate makes the update a compare-and-set: a room
-   * another booking already holds is not matched, the count comes up short, and
-   * the transaction rolls back, so the rooms are assigned all together or not at all.
+   * Takes one room from each night's inventory for the booking, all together or
+   * not at all. The decrement only matches rows with a room left, so it cannot
+   * oversell: when any night is sold out the count comes up short and the
+   * transaction rolls back. The hold rows are what a release gives back; their
+   * unique (booking, room) key stops a booking from holding a night twice.
    */
   async updateBookingIdToRooms(roomIds: number[], bookingId: number) {
-    const wanted = new Set(roomIds).size;
+    const ids = [...new Set(roomIds)];
     return await sequelize.transaction(async (transaction) => {
       const [affected] = await this.model.update(
-        { bookingId },
+        { availableCount: sequelize.literal("available_count - 1") },
         {
           where: {
-            id: {
-              [Op.in]: roomIds,
-            },
-            bookingId: null,
+            id: { [Op.in]: ids },
+            availableCount: { [Op.gt]: 0 },
+            deletedAt: null,
           },
           transaction,
         },
       );
-      if (affected !== wanted) {
-        throw new ConflictError("One or more rooms are already booked");
+      if (affected !== ids.length) {
+        throw new ConflictError("One or more nights are sold out");
+      }
+      try {
+        await RoomBooking.bulkCreate(
+          ids.map((roomId) => ({ roomId, bookingId })),
+          { transaction },
+        );
+      } catch (error) {
+        if (error instanceof UniqueConstraintError) {
+          throw new ConflictError("This booking already holds these rooms");
+        }
+        throw error;
       }
       return [affected];
     });
   }
 
+  /**
+   * Gives back every night the booking holds. The holds are locked first, so of
+   * two releases at once the second waits, then finds none: a repeated release
+   * (the expiry cron retries) never frees a room twice.
+   */
   async deleteBookingIdFromRooms(bookingId: number) {
-    return await this.model.update(
-      { bookingId: null },
-      {
-        where: {
-          bookingId,
-        },
-      },
-    );
+    return await sequelize.transaction(async (transaction) => {
+      const holds = await RoomBooking.findAll({
+        where: { bookingId },
+        lock: transaction.LOCK.UPDATE,
+        transaction,
+      });
+      if (holds.length === 0) {
+        return [0];
+      }
+      await this.model.update(
+        { availableCount: sequelize.literal("available_count + 1") },
+        { where: { id: { [Op.in]: holds.map((h) => h.roomId) } }, transaction },
+      );
+      await RoomBooking.destroy({ where: { bookingId }, transaction });
+      return [holds.length];
+    });
   }
 }
 

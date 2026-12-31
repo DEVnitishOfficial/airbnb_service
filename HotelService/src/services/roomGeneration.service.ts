@@ -136,6 +136,9 @@ export async function processDateBatch(
         roomCategoryId: roomCategory.id,
         dateOfAvailability: new Date(currentDate),
         price: priceOverride || roomCategory.price,
+        // Every room of the category is free on a newly generated date
+        totalCount: roomCategory.roomCount,
+        availableCount: roomCategory.roomCount,
         roomNo: 1 + roomsCreated, // Assigning room number sequentially
         createdAt: new Date(),
         updatedAt: new Date(),
