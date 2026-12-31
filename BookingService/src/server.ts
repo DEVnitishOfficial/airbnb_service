@@ -6,10 +6,12 @@ import { genericErrorHandler } from "./middlewares/error.middleware";
 import logger from "./config/logger.config";
 import { attachCorrelationIdMiddleware } from "./middlewares/correlation.middleware";
 import { assertInternalToken, requireInternalToken } from "./middlewares/internalToken.middleware";
-import { addEmailToQueue } from "./producer/email.producer";
-import { start } from "repl";
-import { startBookingCleanupCronJob } from "./cron/bookingCleanup.cron";
+import { startBookingCleanupCronJob, stopBookingCleanupCronJob } from "./cron/bookingCleanup.cron";
 import { assertServiceBaseUrl } from "./api/hotelUrl";
+import { mailerQueue } from "./queues/email.queue";
+import { getRedisConnObject } from "./config/redis.config";
+import prisma from "./prisma/client";
+import { onStopSignal, shutdown } from "./utils/shutdown";
 
 // Refuse to start without the internal token rather than run unprotected
 const internalToken = assertInternalToken(serverConfig.INTERNAL_SERVICE_TOKEN);
@@ -30,23 +32,20 @@ app.use("/api/v2", v2Router);
 
 app.use(genericErrorHandler);
 
-app.listen(serverConfig.PORT, async () => {
+const server = app.listen(serverConfig.PORT, () => {
   console.log(`server is listening at  http://localhost:${serverConfig.PORT}`);
   logger.info("press Ctrl + C to stop the server", { name: "dev-server" });
-
-  // for(let i=0; i<10; i++){
-  //     const sampleNotification = {
-  //         to: `sample${i} from bookingservice`,
-  //         subject: `Sample Subject ${i} bookin service`,
-  //         templateId: `sample-template ${i} booking service`,
-  //         params: {
-  //             name: `Nitish official ${i}`,
-  //             orderId: `${12345 + i}`,
-  //             message: `This is a sample notification message from booking service. ${i}`
-  //         }
-  //     };
-  //     addEmailToQueue(sampleNotification);
-  // }
-
-  await startBookingCleanupCronJob();
 });
+startBookingCleanupCronJob();
+
+// Order: stop taking work, finish the work in progress, then close what it uses
+onStopSignal(
+  () =>
+    shutdown(server, [
+      { name: "booking cleanup cron", run: stopBookingCleanupCronJob },
+      { name: "mailer queue", run: () => mailerQueue.close() },
+      { name: "redis", run: () => getRedisConnObject().quit() },
+      { name: "database", run: () => prisma.$disconnect() },
+    ]),
+  { log: { info: (m) => logger.info(m), error: (m) => logger.error(m) } },
+);

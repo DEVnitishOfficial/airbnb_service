@@ -2,13 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prisma = vi.hoisted(() => ({
   booking: { findMany: vi.fn(), updateMany: vi.fn() },
+  $disconnect: vi.fn(),
 }));
+const task = vi.hoisted(() => ({ stop: vi.fn() }));
 vi.mock("@prisma/client", () => ({
   PrismaClient: vi.fn(function PrismaClient() {
     return prisma;
   }),
 }));
-vi.mock("node-cron", () => ({ default: { schedule: vi.fn(() => ({ start: vi.fn() })) } }));
+vi.mock("node-cron", () => ({ default: { schedule: vi.fn(() => task) } }));
 vi.mock("axios", () => ({ default: { post: vi.fn() } }));
 vi.mock("../config", () => ({
   serverConfig: {
@@ -18,7 +20,13 @@ vi.mock("../config", () => ({
 }));
 
 import axios from "axios";
-import { RELEASE_BATCH_SIZE, releaseExpiredBookings } from "./bookingCleanup.cron";
+import cron from "node-cron";
+import {
+  RELEASE_BATCH_SIZE,
+  releaseExpiredBookings,
+  startBookingCleanupCronJob,
+  stopBookingCleanupCronJob,
+} from "./bookingCleanup.cron";
 
 const now = new Date("2027-01-10T10:00:00Z");
 const releaseCall = (bookingId: number) => [
@@ -80,5 +88,46 @@ describe("releaseExpiredBookings", () => {
     await releaseExpiredBookings(now);
 
     expect(axios.post).toHaveBeenCalledWith(...releaseCall(11));
+  });
+});
+
+describe("stopBookingCleanupCronJob", () => {
+  it("stops scheduling, waits for the run in progress, then closes the database client", async () => {
+    startBookingCleanupCronJob();
+    const scheduled = vi.mocked(cron.schedule).mock.calls[0][1] as () => Promise<void>;
+
+    // A run that is still expiring bookings when the stop arrives
+    let finishExpiring!: () => void;
+    prisma.booking.updateMany.mockImplementationOnce(
+      () => new Promise((resolve) => (finishExpiring = () => resolve({ count: 1 }))),
+    );
+    const run = scheduled();
+
+    let stopped = false;
+    const stopping = stopBookingCleanupCronJob().then(() => (stopped = true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(task.stop).toHaveBeenCalledTimes(1);
+    expect(stopped).toBe(false);
+    expect(prisma.$disconnect).not.toHaveBeenCalled();
+
+    finishExpiring();
+    await run;
+    await stopping;
+    // The run finished its work, including freeing the rooms, before the client closed
+    expect(axios.post).toHaveBeenCalledWith(...releaseCall(11));
+    expect(prisma.$disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts no run for a tick that fires after the stop", async () => {
+    startBookingCleanupCronJob();
+    const calls = vi.mocked(cron.schedule).mock.calls;
+    const scheduled = calls[calls.length - 1][1] as () => Promise<void>;
+
+    await stopBookingCleanupCronJob();
+    // node-cron delivers a due tick on its own timer, which stop() does not cancel
+    await scheduled();
+
+    expect(prisma.booking.updateMany).not.toHaveBeenCalled();
   });
 });
