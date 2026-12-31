@@ -158,6 +158,23 @@ jobs:
           npx prisma migrate diff --from-schema-datasource src/prisma/schema.prisma \
             --to-schema-datamodel src/prisma/schema.prisma --exit-code
 
+      # The booking flow (create, confirm, concurrent bookings, expiry) against the
+      # migrated MySQL above and a real Redis, so its row locks and Redlock are real
+      - name: BookingService integration tests
+        if: matrix.service == 'booking'
+        working-directory: BookingService
+        env:
+          BOOKING_TEST_DATABASE_URL: mysql://root:test@127.0.0.1:3306/booking
+          BOOKING_TEST_REDIS_URL: redis://127.0.0.1:6379
+        run: |
+          docker run -d --name booking-redis -p 6379:6379 \
+            redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+          for _ in $(seq 1 30); do
+            docker exec booking-redis redis-cli ping 2>/dev/null | grep -q PONG && break
+            sleep 1
+          done
+          npx vitest run src/integration
+
   go:
     needs: changes
     if: needs.changes.outputs.go != '[]'
