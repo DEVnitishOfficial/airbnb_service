@@ -47,4 +47,17 @@ describe("stopRoomSchedulerCronJob", () => {
     await stopping;
     expect(stopped).toBe(true);
   });
+
+  it("starts no run for a tick that fires after the stop", async () => {
+    await startRoomSchedulerCronJob();
+    const calls = vi.mocked(cron.schedule).mock.calls;
+    const scheduled = calls[calls.length - 1][1] as () => Promise<void>;
+    findLatestDates.mockClear();
+
+    await stopRoomSchedulerCronJob();
+    // node-cron delivers a due tick on its own timer, which stop() does not cancel
+    await scheduled();
+
+    expect(findLatestDates).not.toHaveBeenCalled();
+  });
 });

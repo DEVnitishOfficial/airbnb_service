@@ -10,6 +10,10 @@ name: airbnb
 
 x-node-service: &node-service
   restart: unless-stopped
+  # A small init as PID 1 passes signals on to node. Node as PID 1 ignores a
+  # SIGTERM that arrives before its handler is registered (while modules load),
+  # so a stop right after start waited out the grace period and was killed.
+  init: true
   # Above the 10s the service gives requests, workers and crons on SIGTERM
   # (SHUTDOWN_TIMEOUT_MS)
   stop_grace_period: 15s

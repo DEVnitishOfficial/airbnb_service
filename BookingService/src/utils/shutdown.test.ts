@@ -32,9 +32,9 @@ async function startServer() {
   return { server, port, release, started };
 }
 
-function get(port: number, path: string): Promise<string> {
+function get(port: number, path: string, agent: http.Agent | false = false): Promise<string> {
   return new Promise((resolve, reject) => {
-    const req = http.get({ host: "127.0.0.1", port, path, agent: false }, (res) => {
+    const req = http.get({ host: "127.0.0.1", port, path, agent }, (res) => {
       let body = "";
       res.on("data", (chunk) => (body += chunk));
       res.on("end", () => resolve(body));
@@ -65,6 +65,34 @@ describe("shutdown", () => {
     await expect(inFlight).resolves.toBe("done");
     await expect(stopping).resolves.toEqual([]);
     expect(order).toEqual(["worker", "database"]);
+  });
+
+  it("closes a keep-alive connection that was busy when shutdown began", async () => {
+    const { server, port, release, started } = await startServer();
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+    try {
+      const inFlight = get(port, "/slow", agent);
+      await started;
+
+      const stopping = shutdown(server, []).then(() => "stopped");
+      release();
+      await expect(inFlight).resolves.toBe("done");
+
+      // Without the drain, the connection stays open until the 5s keep-alive timeout
+      const timedOut = new Promise((resolve) => setTimeout(() => resolve("still open"), 2000));
+      await expect(Promise.race([stopping, timedOut])).resolves.toBe("stopped");
+    } finally {
+      agent.destroy();
+    }
+  });
+
+  it("runs the steps when the stop arrives before the server exists", async () => {
+    const ran: string[] = [];
+    const errors = await shutdown(undefined, [
+      { name: "worker", run: async () => void ran.push("worker") },
+    ]);
+    expect(errors).toEqual([]);
+    expect(ran).toEqual(["worker"]);
   });
 
   it("runs every step even when one fails, and names the failed step", async () => {
@@ -144,7 +172,7 @@ describe("onStopSignal", () => {
 });
 
 describe("trackRuns", () => {
-  it("idle waits for the run in progress, including one that fails", async () => {
+  it("drain waits for the run in progress, including one that fails", async () => {
     let finish!: () => void;
     const job = vi.fn(
       () =>
@@ -156,7 +184,7 @@ describe("trackRuns", () => {
 
     const running = runs.run().catch(() => "failed");
     let idle = false;
-    const waiting = runs.idle().then(() => (idle = true));
+    const waiting = runs.drain().then(() => (idle = true));
 
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(idle).toBe(false);
@@ -167,7 +195,17 @@ describe("trackRuns", () => {
     await expect(running).resolves.toBe("failed");
   });
 
-  it("idle resolves at once when nothing is running", async () => {
-    await expect(trackRuns(async () => 1).idle()).resolves.toBeUndefined();
+  it("drain resolves at once when nothing is running", async () => {
+    await expect(trackRuns(async () => 1).drain()).resolves.toBeUndefined();
+  });
+
+  it("starts no run once drain was called", async () => {
+    const job = vi.fn(async () => 1);
+    const runs = trackRuns(job);
+
+    await runs.drain();
+
+    await expect(runs.run()).resolves.toBeUndefined();
+    expect(job).not.toHaveBeenCalled();
   });
 });

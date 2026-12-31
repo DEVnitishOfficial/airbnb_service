@@ -118,4 +118,16 @@ describe("stopBookingCleanupCronJob", () => {
     expect(axios.post).toHaveBeenCalledWith(...releaseCall(11));
     expect(prisma.$disconnect).toHaveBeenCalledTimes(1);
   });
+
+  it("starts no run for a tick that fires after the stop", async () => {
+    startBookingCleanupCronJob();
+    const calls = vi.mocked(cron.schedule).mock.calls;
+    const scheduled = calls[calls.length - 1][1] as () => Promise<void>;
+
+    await stopBookingCleanupCronJob();
+    // node-cron delivers a due tick on its own timer, which stop() does not cancel
+    await scheduled();
+
+    expect(prisma.booking.updateMany).not.toHaveBeenCalled();
+  });
 });

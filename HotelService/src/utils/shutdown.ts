@@ -19,13 +19,31 @@ export function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+// How often a draining server drops connections that have gone idle
+const IDLE_SWEEP_MS = 100;
+
 /**
  * Stops accepting connections and resolves once every request in progress has
- * had its response. Idle keep-alive connections are closed right away.
+ * had its response. close() drops only the connections idle right now; a
+ * keep-alive connection busy at that moment would stay open for more requests
+ * after its response. So requests that still arrive are answered with
+ * Connection: close, and connections are dropped as soon as they go idle.
  */
 export function closeServer(server: Server): Promise<void> {
   return new Promise((resolve, reject) => {
-    server.close((error) => (error ? reject(error) : resolve()));
+    const sweep = setInterval(() => server.closeIdleConnections(), IDLE_SWEEP_MS);
+    sweep.unref();
+    server.on("request", (_req, res) => {
+      res.setHeader("Connection", "close");
+    });
+    server.close((error) => {
+      clearInterval(sweep);
+      if (error) {
+        reject(error);
+      } else {
+        resolve();
+      }
+    });
   });
 }
 
@@ -35,7 +53,10 @@ export function closeServer(server: Server): Promise<void> {
  * A failed step does not skip the ones after it; every failure is returned,
  * named after its step.
  */
-export async function shutdown(server: Server, steps: ShutdownStep[]): Promise<Error[]> {
+export async function shutdown(
+  server: Server | undefined,
+  steps: ShutdownStep[],
+): Promise<Error[]> {
   const errors: Error[] = [];
   const attempt = async (name: string, run: () => unknown) => {
     try {
@@ -45,7 +66,10 @@ export async function shutdown(server: Server, steps: ShutdownStep[]): Promise<E
     }
   };
 
-  await attempt("http server", () => closeServer(server));
+  // No server yet when the stop arrives during startup
+  if (server) {
+    await attempt("http server", () => closeServer(server));
+  }
   for (const step of steps) {
     await attempt(step.name, step.run);
   }
@@ -90,7 +114,8 @@ export function onStopSignal(stop: () => Promise<Error[]>, options: StopOptions)
       log.error(`Shutdown did not finish within ${timeoutMs}ms, exiting`);
       exit(1);
     }, timeoutMs);
-    timer.unref();
+    // Not unref'd: if the steps stall with nothing else keeping Node alive,
+    // the deadline must still fire and exit 1, not let the process exit 0.
 
     stop().then(
       (errors) => {
@@ -116,13 +141,19 @@ export function onStopSignal(stop: () => Promise<Error[]>, options: StopOptions)
 }
 
 /**
- * Wraps a job so the caller can wait for the runs in progress, e.g. a cron
+ * Wraps a job so a stop can wait for the runs in progress, e.g. a cron
  * callback: stopping the schedule does not wait for a run that already started.
+ * It also does not cancel a tick already due (node-cron delivers it on a later
+ * timer), so once drain() is called, run() starts nothing.
  */
 export function trackRuns<T>(job: () => Promise<T>) {
   const inProgress = new Set<Promise<T>>();
+  let draining = false;
   return {
-    run: async (): Promise<T> => {
+    run: async (): Promise<T | undefined> => {
+      if (draining) {
+        return undefined;
+      }
       const current = job();
       inProgress.add(current);
       try {
@@ -131,7 +162,9 @@ export function trackRuns<T>(job: () => Promise<T>) {
         inProgress.delete(current);
       }
     },
-    idle: async (): Promise<void> => {
+    // Refuses new runs, then waits for the ones in progress, even failing ones
+    drain: async (): Promise<void> => {
+      draining = true;
       await Promise.allSettled([...inProgress]);
     },
   };

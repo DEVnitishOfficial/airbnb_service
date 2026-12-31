@@ -40,7 +40,7 @@ export async function stopRoomSchedulerCronJob(): Promise<void> {
     await cronJob.stop();
     cronJob = null;
   }
-  await runs.idle();
+  await runs.drain();
 }
 
 export async function extendRoomAvailability(): Promise<void> {

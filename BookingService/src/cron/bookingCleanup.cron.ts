@@ -91,6 +91,6 @@ export async function stopBookingCleanupCronJob() {
     await roomCleanupCron.stop();
     roomCleanupCron = null;
   }
-  await runs.idle();
+  await runs.drain();
   await prisma.$disconnect();
 }

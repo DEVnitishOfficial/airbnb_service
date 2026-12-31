@@ -1,4 +1,6 @@
 import express from "express";
+import type { Server } from "http";
+import type { Worker } from "bullmq";
 import { serverConfig } from "./config";
 import v1Router from "./routers/v1/index.router";
 import v2Router from "./routers/v2/index.router";
@@ -35,33 +37,54 @@ app.use("/api/v2", v2Router);
 app.use(genericErrorHandler);
 
 async function main() {
-  await sequelize.authenticate(); // fails fast if the database is unreachable
-  logger.info("Database connected successfully");
+  // Set when a stop signal arrives. Startup checks it after each wait, so a stop
+  // during startup does not open the server or start workers.
+  let stopping = false;
+  let server: Server | undefined;
+  let roomGenerationWorker: Worker | undefined;
 
-  const server = app.listen(serverConfig.PORT, () => {
-    console.log(`server is listening at  http://localhost:${serverConfig.PORT}`);
-    logger.info("press Ctrl + C to stop the server", { name: "dev-server" });
-  });
-  const roomGenerationWorker = setupRoomGenerationWorker();
-  await startRoomSchedulerCronJob();
-  logger.info("Room availability extension scheduler initialized");
-
-  // Order: stop taking work, finish the work in progress, then close what it uses
+  // Registered before the first await: the hotel indexing worker already runs
+  // (importing it starts it), and Node ignores SIGTERM without a handler.
+  // Order: stop taking work, finish the work in progress, then close what it uses.
+  // Each step closes only what startup has created so far.
   onStopSignal(
-    () =>
-      shutdown(server, [
+    () => {
+      stopping = true;
+      return shutdown(server, [
         { name: "room scheduler", run: stopRoomSchedulerCronJob },
         // close() waits for the job each worker is running
-        { name: "room generation worker", run: () => roomGenerationWorker.close() },
+        { name: "room generation worker", run: () => roomGenerationWorker?.close() },
         { name: "hotel indexing worker", run: () => hotelIndexingWorker.close() },
         { name: "room generation queue", run: () => roomGenerationQueue.close() },
         { name: "hotel indexing queue", run: () => HotelIndexQueue.close() },
         { name: "redis", run: () => getRedisConnObject().quit() },
         { name: "elasticsearch", run: () => esClient.close() },
         { name: "database", run: () => sequelize.close() },
-      ]),
+      ]);
+    },
     { log: { info: (m) => logger.info(m), error: (m) => logger.error(m) } },
   );
+
+  try {
+    await sequelize.authenticate(); // fails fast if the database is unreachable
+  } catch (error) {
+    if (stopping) {
+      return; // the stop closed the database; the stop handler exits
+    }
+    throw error;
+  }
+  if (stopping) {
+    return;
+  }
+  logger.info("Database connected successfully");
+
+  server = app.listen(serverConfig.PORT, () => {
+    console.log(`server is listening at  http://localhost:${serverConfig.PORT}`);
+    logger.info("press Ctrl + C to stop the server", { name: "dev-server" });
+  });
+  roomGenerationWorker = setupRoomGenerationWorker();
+  await startRoomSchedulerCronJob();
+  logger.info("Room availability extension scheduler initialized");
 }
 
 main().catch((error: unknown) => {
