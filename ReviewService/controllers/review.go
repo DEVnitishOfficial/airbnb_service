@@ -139,7 +139,7 @@ func (rc *ReviewController) GetAllReviews(w http.ResponseWriter, r *http.Request
 func (rc *ReviewController) GetReviewsByUserId(w http.ResponseWriter, r *http.Request) {
 	fmt.Println("Fetching reviews by user ID in ReviewController")
 
-	userId := r.URL.Query().Get("user_id")
+	userId := r.URL.Query().Get("userId")
 	if userId == "" {
 		utils.WriteJsonErrorResponse(w, http.StatusBadRequest, "User ID is required", fmt.Errorf("missing user ID"))
 		return
@@ -161,7 +161,7 @@ func (rc *ReviewController) GetReviewsByHotelId(w http.ResponseWriter, r *http.R
 	// Forwarded to the auth service; never log it, it is the caller's credential.
 	authHeader := r.Header.Get("Authorization")
 
-	hotelId := r.URL.Query().Get("hotel_id")
+	hotelId := r.URL.Query().Get("hotelId")
 	if hotelId == "" {
 		utils.WriteJsonErrorResponse(w, http.StatusBadRequest, "Hotel ID is required", fmt.Errorf("missing hotel ID"))
 		return
@@ -180,7 +180,7 @@ func (rc *ReviewController) GetReviewsByHotelId(w http.ResponseWriter, r *http.R
 func (rc *ReviewController) GetReviewsByBookingId(w http.ResponseWriter, r *http.Request) {
 	fmt.Println("Fetching reviews by booking ID in ReviewController")
 
-	bookingId := r.URL.Query().Get("booking_id")
+	bookingId := r.URL.Query().Get("bookingId")
 	if bookingId == "" {
 		utils.WriteJsonErrorResponse(w, http.StatusBadRequest, "Booking ID is required", fmt.Errorf("missing booking ID"))
 		return

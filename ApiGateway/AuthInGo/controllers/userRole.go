@@ -29,27 +29,27 @@ func (urc *UserRoleController) GetUserRolesController(w http.ResponseWriter, r *
 
 	if userRoleId == "" {
 		fmt.Println("User Role ID is required")
-		http.Error(w, "User Role ID is required", http.StatusBadRequest)
+		utils.WriteError(w, http.StatusBadRequest, "User Role ID is required")
 		return
 	}
 
 	userRoleIdInt, err := strconv.ParseInt(userRoleId, 10, 64)
 	if err != nil {
 		fmt.Println("Invalid user role ID:", err)
-		http.Error(w, "Invalid user role ID", http.StatusBadRequest)
+		utils.WriteError(w, http.StatusBadRequest, "Invalid user role ID")
 		return
 	}
 
 	userRoles, err := urc.UserRoleService.GetUserRoleService(userRoleIdInt)
 	if err != nil {
 		fmt.Println("Got error while fetching user roles from controller layer", err)
-		http.Error(w, "Failed to fetch user roles", http.StatusInternalServerError)
+		utils.WriteError(w, http.StatusInternalServerError, "Failed to fetch user roles")
 		return
 	}
 
 	if userRoles == nil {
 		fmt.Println("User roles not found")
-		http.Error(w, "User roles not found", http.StatusNotFound)
+		utils.WriteError(w, http.StatusNotFound, "User roles not found")
 		return
 	}
 
@@ -63,13 +63,13 @@ func (urc *UserRoleController) GetAllUserAndTheirRolesController(w http.Response
 	userRoles, err := urc.UserRoleService.GetAllUserAndTheirRolesService()
 	if err != nil {
 		fmt.Println("Got error while fetching all users and their roles from controller layer", err)
-		http.Error(w, "Failed to fetch all users and their roles", http.StatusInternalServerError)
+		utils.WriteError(w, http.StatusInternalServerError, "Failed to fetch all users and their roles")
 		return
 	}
 
 	if userRoles == nil {
 		fmt.Println("No users found")
-		http.Error(w, "No users found", http.StatusNotFound)
+		utils.WriteError(w, http.StatusNotFound, "No users found")
 		return
 	}
 
@@ -105,13 +105,13 @@ func (urc *UserRoleController) AssignRoleToUserController(w http.ResponseWriter,
 	assignedRole, err := urc.UserRoleService.AssignRoleToUserService(userIdInt, roleIdInt)
 	if err != nil {
 		fmt.Println("Got error while assigning role to user from controller layer", err)
-		http.Error(w, "Failed to assign role to user", http.StatusInternalServerError)
+		utils.WriteError(w, http.StatusInternalServerError, "Failed to assign role to user")
 		return
 	}
 
 	if assignedRole == nil {
 		fmt.Println("Role assignment failed")
-		http.Error(w, "Role assignment failed", http.StatusInternalServerError)
+		utils.WriteError(w, http.StatusInternalServerError, "Role assignment failed")
 		return
 	}
 
@@ -147,7 +147,7 @@ func (urc *UserRoleController) RemoveRoleFromUserController(w http.ResponseWrite
 	err = urc.UserRoleService.RemoveRoleFromUserService(userIdInt, roleIdInt)
 	if err != nil {
 		fmt.Println("Got error while removing role from user from controller layer", err)
-		http.Error(w, "Failed to remove role from user", http.StatusInternalServerError)
+		utils.WriteError(w, http.StatusInternalServerError, "Failed to remove role from user")
 		return
 	}
 
@@ -163,14 +163,14 @@ func (urc *UserRoleController) HasRoleController(w http.ResponseWriter, r *http.
 
 	if userId == "" {
 		fmt.Println("User ID is required")
-		http.Error(w, "User ID is required", http.StatusBadRequest)
+		utils.WriteError(w, http.StatusBadRequest, "User ID is required")
 		return
 	}
 
 	userIdInt, err := strconv.ParseInt(userId, 10, 64)
 	if err != nil {
 		fmt.Println("Invalid user ID:", err)
-		http.Error(w, "Invalid user ID", http.StatusBadRequest)
+		utils.WriteError(w, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
 
@@ -180,20 +180,20 @@ func (urc *UserRoleController) HasRoleController(w http.ResponseWriter, r *http.
 
 	if roleName == "" {
 		fmt.Println("Role name is required")
-		http.Error(w, "Role name is required", http.StatusBadRequest)
+		utils.WriteError(w, http.StatusBadRequest, "Role name is required")
 		return
 	}
 
 	hasRole, err := urc.UserRoleService.HasRoleService(userIdInt, roleName)
 	if err != nil {
 		fmt.Println("Got error while checking user role from controller layer", err)
-		http.Error(w, "Failed to check user role", http.StatusInternalServerError)
+		utils.WriteError(w, http.StatusInternalServerError, "Failed to check user role")
 		return
 	}
 
 	if !hasRole {
 		fmt.Println("User does not have role")
-		http.Error(w, "User does not have role", http.StatusNotFound)
+		utils.WriteError(w, http.StatusNotFound, "User does not have role")
 		return
 	}
 
@@ -209,14 +209,14 @@ func (urc *UserRoleController) HasAllRolesController(w http.ResponseWriter, r *h
 
 	if userId == "" {
 		fmt.Println("User ID is required")
-		http.Error(w, "User ID is required", http.StatusBadRequest)
+		utils.WriteError(w, http.StatusBadRequest, "User ID is required")
 		return
 	}
 
 	userIdInt, err := strconv.ParseInt(userId, 10, 64)
 	if err != nil {
 		fmt.Println("Invalid user ID:", err)
-		http.Error(w, "Invalid user ID", http.StatusBadRequest)
+		utils.WriteError(w, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
 
@@ -226,20 +226,20 @@ func (urc *UserRoleController) HasAllRolesController(w http.ResponseWriter, r *h
 
 	if len(roleNames) == 0 {
 		fmt.Println("Role names are required")
-		http.Error(w, "Role names are required", http.StatusBadRequest)
+		utils.WriteError(w, http.StatusBadRequest, "Role names are required")
 		return
 	}
 
 	hasAllRoles, err := urc.UserRoleService.HasAllRolesService(userIdInt, roleNames)
 	if err != nil {
 		fmt.Println("Got error while checking user roles from controller layer", err)
-		http.Error(w, "Failed to check user roles", http.StatusInternalServerError)
+		utils.WriteError(w, http.StatusInternalServerError, "Failed to check user roles")
 		return
 	}
 
 	if !hasAllRoles {
 		fmt.Println("User does not have all roles")
-		http.Error(w, "User does not have all roles", http.StatusNotFound)
+		utils.WriteError(w, http.StatusNotFound, "User does not have all roles")
 		return
 	}
 
@@ -255,14 +255,14 @@ func (urc *UserRoleController) HasAnyRoleController(w http.ResponseWriter, r *ht
 
 	if userIdStr == "" {
 		fmt.Println("User ID is required")
-		http.Error(w, "User ID is required", http.StatusBadRequest)
+		utils.WriteError(w, http.StatusBadRequest, "User ID is required")
 		return
 	}
 
 	userIdInt, err := strconv.ParseInt(userIdStr, 10, 64)
 	if err != nil {
 		fmt.Println("Invalid user ID:", err)
-		http.Error(w, "Invalid user ID", http.StatusBadRequest)
+		utils.WriteError(w, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
 
@@ -272,20 +272,20 @@ func (urc *UserRoleController) HasAnyRoleController(w http.ResponseWriter, r *ht
 
 	if len(roleNames) == 0 {
 		fmt.Println("Role names are required")
-		http.Error(w, "Role names are required", http.StatusBadRequest)
+		utils.WriteError(w, http.StatusBadRequest, "Role names are required")
 		return
 	}
 
 	hasAnyRole, err := urc.UserRoleService.HasAnyRoleService(userIdInt, roleNames)
 	if err != nil {
 		fmt.Println("Got error while checking user roles from controller layer", err)
-		http.Error(w, "Failed to check user roles", http.StatusInternalServerError)
+		utils.WriteError(w, http.StatusInternalServerError, "Failed to check user roles")
 		return
 	}
 
 	if !hasAnyRole {
 		fmt.Println("User does not have any role")
-		http.Error(w, "User does not have any role", http.StatusNotFound)
+		utils.WriteError(w, http.StatusNotFound, "User does not have any role")
 		return
 	}
 

@@ -56,7 +56,8 @@ describe("request validation middleware", () => {
         success: false,
         message: "Invalid request body",
         error: {
-          issues: [
+          code: "VALIDATION_FAILED",
+          details: [
             { path: "name", message: "name required" },
             { path: "address.city", message: "city required" },
           ],
@@ -85,7 +86,7 @@ describe("request validation middleware", () => {
       const res = await request(app).get("/query?page=two");
 
       expect(res.status).toBe(400);
-      expect(res.body.error.issues).toEqual([{ path: "page", message: "page must be a number" }]);
+      expect(res.body.error.details).toEqual([{ path: "page", message: "page must be a number" }]);
       expect(handler).not.toHaveBeenCalled();
     });
   });

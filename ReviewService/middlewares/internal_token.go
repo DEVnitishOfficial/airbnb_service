@@ -2,6 +2,7 @@ package middlewares
 
 import (
 	"ReviewService/servicetoken"
+	"ReviewService/utils"
 	"crypto/sha256"
 	"crypto/subtle"
 	"net/http"
@@ -21,7 +22,7 @@ func RequireInternalToken(expected string) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			got := sha256.Sum256([]byte(r.Header.Get(servicetoken.Header)))
 			if !configured || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
-				http.Error(w, "Unauthorized", http.StatusUnauthorized)
+				utils.WriteJsonErrorResponse(w, http.StatusUnauthorized, "Unauthorized", nil)
 				return
 			}
 			next.ServeHTTP(w, r)

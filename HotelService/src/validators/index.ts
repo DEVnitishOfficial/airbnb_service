@@ -1,10 +1,11 @@
 import { NextFunction, Request, Response } from "express";
 import { ZodType } from "zod";
 import logger from "../config/logger.config";
+import { errorBody } from "../utils/envelope";
 
 export type ValidationIssue = { path: string; message: string };
 
-type RequestPart = "body" | "query";
+type RequestPart = "body" | "query" | "params";
 
 // Our own error shape, so API clients don't depend on the validation library's internal error format
 const toValidationIssues = (
@@ -21,11 +22,11 @@ const validate =
       const issues = toValidationIssues(result.error.issues);
       // Log field paths and messages only, never the submitted values (they can contain passwords)
       logger.warn(`request ${part} failed validation`, { issues });
-      res.status(400).json({
-        success: false,
-        message: `Invalid request ${part}`,
-        error: { issues },
-      });
+      res
+        .status(400)
+        .json(
+          errorBody(400, `Invalid request ${part}`, { code: "VALIDATION_FAILED", details: issues }),
+        );
       return; // the request stops here: the route handler must not run
     }
 
@@ -35,3 +36,5 @@ const validate =
 export const validateRequestBody = (schema: ZodType) => validate("body", schema);
 
 export const validateQueryParams = (schema: ZodType) => validate("query", schema);
+
+export const validatePathParams = (schema: ZodType) => validate("params", schema);

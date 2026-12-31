@@ -5,20 +5,6 @@ import { pingSchema } from "../../validators/ping.validator";
 
 const pingRouter = express.Router();
 
-function checkHandler(
-  req: express.Request,
-  res: express.Response,
-  next: express.NextFunction,
-): void {
-  if (typeof req.body.name !== "string") {
-    res.status(400).json({
-      success: false,
-      message: "something went wrong",
-    });
-  }
-  next();
-}
-
 pingRouter.get("/", validateRequestBody(pingSchema), pingHandler);
 
 pingRouter.get("/health", (req, res) => {

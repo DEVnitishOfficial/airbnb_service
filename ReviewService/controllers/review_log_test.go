@@ -28,7 +28,7 @@ func TestGetReviewsByHotelIdForwardsButDoesNotLogTheToken(t *testing.T) {
 	stub := &hotelReviewsStub{}
 	rc := NewReviewController(stub)
 
-	req := httptest.NewRequest(http.MethodGet, "/reviews/hotel?hotel_id=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/reviews/hotel?hotelId=1", nil)
 	req.Header.Set("Authorization", token)
 	rec := httptest.NewRecorder()
 
