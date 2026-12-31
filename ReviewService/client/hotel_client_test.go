@@ -4,6 +4,7 @@ import (
 	"ReviewService/servicetoken"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -109,5 +110,17 @@ func TestHotelClientStopsWhenTheCallerCancels(t *testing.T) {
 	}
 	if took := time.Since(start); took > 2*time.Second {
 		t.Fatalf("took %v, want it to stop when the context ends", took)
+	}
+}
+
+func TestHotelClientReportsAMissingHotel(t *testing.T) {
+	hotel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(hotel.Close)
+
+	err := NewHotelClient(hotel.URL, "t").UpdateHotelRating(context.Background(), 4, 4.5, 2)
+	if !errors.Is(err, ErrHotelNotFound) {
+		t.Fatalf("err = %v, want ErrHotelNotFound", err)
 	}
 }

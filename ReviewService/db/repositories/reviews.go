@@ -126,7 +126,8 @@ func (r *ReviewRepositoryImpl) Create(userId int64, bookingId int64, hotelId int
 func (r *ReviewRepositoryImpl) Update(ctx context.Context, id int64, userId int64, comment string, rating int) (*models.Review, error) {
 	// The owner check is in the WHERE clause, so it holds even if ownership
 	// changed between the service's read and this write.
-	query := "UPDATE reviews SET comment = ?, rating = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL"
+	// is_synced = FALSE: the hotel's rating is recomputed on the next batch run
+	query := "UPDATE reviews SET comment = ?, rating = ?, is_synced = FALSE WHERE id = ? AND user_id = ? AND deleted_at IS NULL"
 	result, err := r.db.ExecContext(ctx, query, comment, rating, id, userId)
 
 	if err != nil {
@@ -149,7 +150,8 @@ func (r *ReviewRepositoryImpl) Update(ctx context.Context, id int64, userId int6
 }
 
 func (r *ReviewRepositoryImpl) Delete(ctx context.Context, id int64, userId int64) error {
-	query := "UPDATE reviews SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND deleted_at IS NULL"
+	// is_synced = FALSE: the hotel's rating is recomputed without this review
+	query := "UPDATE reviews SET deleted_at = CURRENT_TIMESTAMP, is_synced = FALSE WHERE id = ? AND user_id = ? AND deleted_at IS NULL"
 	result, err := r.db.ExecContext(ctx, query, id, userId)
 
 	if err != nil {

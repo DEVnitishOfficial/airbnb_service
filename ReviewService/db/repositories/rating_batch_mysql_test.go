@@ -6,47 +6,50 @@ import (
 	"ReviewService/services"
 	"context"
 	"database/sql"
-	"encoding/json"
+	"errors"
+	"math"
 	"testing"
 )
 
-// fakeHotels stands in for HotelService. Every hotel starts with no ratings.
-// onUpdate, if set, runs after HotelService has accepted an update.
+// sentRating is what HotelService last received for a hotel.
+type sentRating struct {
+	rating float64
+	count  int64
+}
+
+// fakeHotels stands in for HotelService. onUpdate, if set, runs after
+// HotelService has accepted an update; fail, if set, rejects updates.
 type fakeHotels struct {
-	gets, updates map[int64]int
-	onUpdate      func()
+	updates  map[int64]int
+	last     map[int64]sentRating
+	onUpdate func()
+	fail     error
 }
 
 func newFakeHotels() *fakeHotels {
-	return &fakeHotels{gets: map[int64]int{}, updates: map[int64]int{}}
+	return &fakeHotels{updates: map[int64]int{}, last: map[int64]sentRating{}}
 }
 
-func (f *fakeHotels) GetHotelRating(_ context.Context, hotelID int64) (*client.HotelRating, error) {
-	f.gets[hotelID]++
-	return &client.HotelRating{Rating: json.Number("0"), RatingCount: 0}, nil
-}
-
-func (f *fakeHotels) UpdateHotelRating(_ context.Context, hotelID int64, _ float64, _ int64) error {
+func (f *fakeHotels) UpdateHotelRating(_ context.Context, hotelID int64, rating float64, count int64) error {
+	if f.fail != nil {
+		return f.fail
+	}
 	f.updates[hotelID]++
+	f.last[hotelID] = sentRating{rating, count}
 	if f.onUpdate != nil {
 		f.onUpdate()
 	}
 	return nil
 }
 
-// seedReviews adds one review per hotel, created a minute ago so it falls
-// before the batch cutoff.
-func seedReviews(t *testing.T, db *sql.DB, hotelIDs ...int64) {
+// seedReview adds a review of hotelID with the given rating and returns its id.
+func seedReview(t *testing.T, db *sql.DB, bookingID, hotelID int64, rating int) int64 {
 	t.Helper()
-	r := repo.NewReviewRepository(db)
-	for i, h := range hotelIDs {
-		if _, err := r.Create(author, int64(100+i), h, "ok", 4); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := db.Exec("UPDATE reviews SET created_at = NOW() - INTERVAL 1 MINUTE"); err != nil {
+	r, err := repo.NewReviewRepository(db).Create(author, bookingID, hotelID, "ok", rating)
+	if err != nil {
 		t.Fatal(err)
 	}
+	return r.Id
 }
 
 func unsynced(t *testing.T, db *sql.DB, hotelID int64) int {
@@ -58,12 +61,52 @@ func unsynced(t *testing.T, db *sql.DB, hotelID int64) int {
 	return n
 }
 
+func run(t *testing.T, p *services.ReviewBatchProcessorImpl) {
+	t.Helper()
+	if err := p.ProcessPendingRatings(context.Background()); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+}
+
+func wantSent(t *testing.T, hotels *fakeHotels, hotelID int64, rating float64, count int64) {
+	t.Helper()
+	got := hotels.last[hotelID]
+	if math.Abs(got.rating-rating) > 1e-9 || got.count != count {
+		t.Fatalf("hotel %d sent rating=%v count=%d, want rating=%v count=%d", hotelID, got.rating, got.count, rating, count)
+	}
+}
+
+// The rating is computed from all of the hotel's live reviews, and follows
+// edits and deletions.
+func TestRatingFollowsNewEditedAndDeletedReviews(t *testing.T) {
+	db := newTestDB(t)
+	hotels := newFakeHotels()
+	p := services.NewReviewBatchProcessor(db, repo.NewReviewRepositoryAggRating(db), hotels)
+	reviews := repo.NewReviewRepository(db)
+
+	first := seedReview(t, db, 100, 1, 4)
+	seedReview(t, db, 101, 1, 2)
+	run(t, p)
+	wantSent(t, hotels, 1, 3, 2)
+
+	if _, err := reviews.Update(context.Background(), first, 7, "better", 5); err != nil {
+		t.Fatal(err)
+	}
+	run(t, p)
+	wantSent(t, hotels, 1, 3.5, 2)
+
+	if err := reviews.Delete(context.Background(), first, 7); err != nil {
+		t.Fatal(err)
+	}
+	run(t, p)
+	wantSent(t, hotels, 1, 2, 1)
+}
+
 // The run's deadline ending right after HotelService accepted an update must
-// not stop the reviews being marked synced; otherwise the next run counts them
-// a second time.
+// not leave the reviews to be sent again.
 func TestRatingRunEndingAfterTheUpdateStillMarksReviewsSynced(t *testing.T) {
 	db := newTestDB(t)
-	seedReviews(t, db, 1)
+	seedReview(t, db, 100, 1, 4)
 	hotels := newFakeHotels()
 	p := services.NewReviewBatchProcessor(db, repo.NewReviewRepositoryAggRating(db), hotels)
 
@@ -73,15 +116,50 @@ func TestRatingRunEndingAfterTheUpdateStillMarksReviewsSynced(t *testing.T) {
 		t.Fatalf("run: %v", err)
 	}
 	if n := unsynced(t, db, 1); n != 0 {
-		t.Fatalf("%d reviews left unsynced after HotelService counted them", n)
+		t.Fatalf("%d reviews left unsynced after HotelService got the rating", n)
 	}
 
 	hotels.onUpdate = nil
-	if err := p.ProcessPendingRatings(context.Background()); err != nil {
-		t.Fatalf("second run: %v", err)
-	}
+	run(t, p)
 	if n := hotels.updates[1]; n != 1 {
-		t.Fatalf("hotel 1 updated %d times, want once: its reviews were counted again", n)
+		t.Fatalf("hotel 1 updated %d times, want once", n)
+	}
+}
+
+// A rating HotelService did not accept is sent again on the next run, and
+// still counts each review once.
+func TestFailedUpdateIsRetriedWithoutDoubleCounting(t *testing.T) {
+	db := newTestDB(t)
+	seedReview(t, db, 100, 1, 4)
+	seedReview(t, db, 101, 1, 5)
+	hotels := newFakeHotels()
+	p := services.NewReviewBatchProcessor(db, repo.NewReviewRepositoryAggRating(db), hotels)
+
+	hotels.fail = errors.New("hotel service down")
+	run(t, p)
+	if unsynced(t, db, 1) == 0 {
+		t.Fatal("hotel 1 not flagged for the next run after a failed update")
+	}
+
+	hotels.fail = nil
+	run(t, p)
+	wantSent(t, hotels, 1, 4.5, 2)
+	if n := unsynced(t, db, 1); n != 0 {
+		t.Fatalf("%d reviews left unsynced after a successful retry", n)
+	}
+}
+
+// A hotel HotelService no longer has (deleted) is not retried on every run.
+func TestDeletedHotelIsNotRetried(t *testing.T) {
+	db := newTestDB(t)
+	seedReview(t, db, 100, 1, 4)
+	hotels := newFakeHotels()
+	p := services.NewReviewBatchProcessor(db, repo.NewReviewRepositoryAggRating(db), hotels)
+
+	hotels.fail = client.ErrHotelNotFound
+	run(t, p)
+	if n := unsynced(t, db, 1); n != 0 {
+		t.Fatalf("deleted hotel left flagged (%d unsynced reviews): it would be retried every run", n)
 	}
 }
 
@@ -89,7 +167,8 @@ func TestRatingRunEndingAfterTheUpdateStillMarksReviewsSynced(t *testing.T) {
 // next run, untouched.
 func TestRatingRunOutOfTimeStartsNoNewHotel(t *testing.T) {
 	db := newTestDB(t)
-	seedReviews(t, db, 1, 2)
+	seedReview(t, db, 100, 1, 4)
+	seedReview(t, db, 101, 2, 4)
 	hotels := newFakeHotels()
 	p := services.NewReviewBatchProcessor(db, repo.NewReviewRepositoryAggRating(db), hotels)
 
@@ -106,11 +185,69 @@ func TestRatingRunOutOfTimeStartsNoNewHotel(t *testing.T) {
 	if _, ok := hotels.updates[2]; ok {
 		done, left = 2, 1
 	}
-	if hotels.gets[left] != 0 {
-		t.Errorf("hotel %d was started after the run ran out of time", left)
-	}
 	if unsynced(t, db, done) != 0 || unsynced(t, db, left) != 1 {
 		t.Errorf("synced state: hotel %d unsynced=%d (want 0), hotel %d unsynced=%d (want 1)",
 			done, unsynced(t, db, done), left, unsynced(t, db, left))
+	}
+}
+
+func lockIsFree(t *testing.T, db *sql.DB) bool {
+	t.Helper()
+	var free sql.NullInt64
+	if err := db.QueryRow("SELECT IS_FREE_LOCK('process_pending_ratings')").Scan(&free); err != nil {
+		t.Fatal(err)
+	}
+	return free.Valid && free.Int64 == 1
+}
+
+// While another instance holds the run lock this run does nothing, and a run
+// releases the lock when it ends, even with many pooled connections.
+func TestRunLockExcludesOtherInstancesAndIsReleased(t *testing.T) {
+	db := newTestDB(t)
+	seedReview(t, db, 100, 1, 4)
+	hotels := newFakeHotels()
+	p := services.NewReviewBatchProcessor(db, repo.NewReviewRepositoryAggRating(db), hotels)
+
+	other, err := db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got int
+	if err := other.QueryRowContext(context.Background(), "SELECT GET_LOCK('process_pending_ratings', 0)").Scan(&got); err != nil || got != 1 {
+		t.Fatalf("take lock: %d %v", got, err)
+	}
+	run(t, p)
+	if len(hotels.updates) != 0 {
+		t.Fatal("run went ahead while another instance held the lock")
+	}
+	if _, err := other.ExecContext(context.Background(), "SELECT RELEASE_LOCK('process_pending_ratings')"); err != nil {
+		t.Fatal(err)
+	}
+	_ = other.Close()
+
+	// Take every idle pooled connection while the run is going. A release
+	// sent on any connection but the one holding the lock then misses it.
+	var held []*sql.Conn
+	hotels.onUpdate = func() {
+		for i := 0; i < 5; i++ {
+			c, err := db.Conn(context.Background())
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			held = append(held, c)
+		}
+	}
+	defer func() {
+		for _, c := range held {
+			_ = c.Close()
+		}
+	}()
+	run(t, p)
+	if hotels.updates[1] != 1 {
+		t.Fatalf("hotel 1 updated %d times after the lock was free, want once", hotels.updates[1])
+	}
+	if !lockIsFree(t, db) {
+		t.Fatal("run lock still held after the run ended")
 	}
 }

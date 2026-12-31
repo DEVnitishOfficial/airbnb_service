@@ -2,19 +2,27 @@ package db
 
 import (
 	"context"
-	"database/sql"
 )
 
-// AggregatedRating holds grouped rating data for a hotel.
-type AggregatedRating struct {
+// HotelRating is a hotel's rating computed from all its live reviews.
+type HotelRating struct {
 	HotelID int64
-	Sum     float64
+	Average float64 // 0 when the hotel has no live reviews
 	Count   int64
 }
 
-// ReviewRepositoryAggRating defines all DB methods related to reviews.
+// ReviewRepositoryAggRating is what the rating batch needs from the database.
+// A review's is_synced is FALSE from the moment it is written, edited or
+// deleted until its hotel's rating has been recomputed and sent.
 type ReviewRepositoryAggRating interface {
-	FetchUnappliedAggregates(ctx context.Context, cutoff string) ([]AggregatedRating, error)
-	MarkReviewsAsSynced(ctx context.Context, tx *sql.Tx, hotelID int64, cutoff string) error
-	BeginTx(ctx context.Context) (*sql.Tx, error)
+	// HotelsWithUnsyncedReviews lists hotels with a review not yet reflected in
+	// their rating.
+	HotelsWithUnsyncedReviews(ctx context.Context) ([]int64, error)
+	// ClaimHotel marks the hotel's reviews synced. Claim before computing: a
+	// review written after the claim flags the hotel again for the next run.
+	ClaimHotel(ctx context.Context, hotelID int64) error
+	// FlagHotel marks the hotel for another run after its rating failed to send.
+	FlagHotel(ctx context.Context, hotelID int64) error
+	// ComputeHotelRating averages and counts the hotel's live reviews.
+	ComputeHotelRating(ctx context.Context, hotelID int64) (HotelRating, error)
 }
