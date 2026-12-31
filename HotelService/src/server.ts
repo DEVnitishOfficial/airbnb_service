@@ -40,8 +40,8 @@ async function main() {
   // Set when a stop signal arrives. Startup checks it after each wait, so a stop
   // during startup does not open the server or start workers.
   let stopping = false;
-  let server: Server | undefined;
-  let roomGenerationWorker: Worker | undefined;
+  // What startup has created so far; the stop closes only these
+  const started: { server?: Server; roomGenerationWorker?: Worker } = {};
 
   // Registered before the first await: the hotel indexing worker already runs
   // (importing it starts it), and Node ignores SIGTERM without a handler.
@@ -50,10 +50,10 @@ async function main() {
   onStopSignal(
     () => {
       stopping = true;
-      return shutdown(server, [
+      return shutdown(started.server, [
         { name: "room scheduler", run: stopRoomSchedulerCronJob },
         // close() waits for the job each worker is running
-        { name: "room generation worker", run: () => roomGenerationWorker?.close() },
+        { name: "room generation worker", run: () => started.roomGenerationWorker?.close() },
         { name: "hotel indexing worker", run: () => hotelIndexingWorker.close() },
         { name: "room generation queue", run: () => roomGenerationQueue.close() },
         { name: "hotel indexing queue", run: () => HotelIndexQueue.close() },
@@ -78,11 +78,11 @@ async function main() {
   }
   logger.info("Database connected successfully");
 
-  server = app.listen(serverConfig.PORT, () => {
+  started.server = app.listen(serverConfig.PORT, () => {
     console.log(`server is listening at  http://localhost:${serverConfig.PORT}`);
     logger.info("press Ctrl + C to stop the server", { name: "dev-server" });
   });
-  roomGenerationWorker = setupRoomGenerationWorker();
+  started.roomGenerationWorker = setupRoomGenerationWorker();
   await startRoomSchedulerCronJob();
   logger.info("Room availability extension scheduler initialized");
 }
