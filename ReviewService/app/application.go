@@ -94,7 +94,7 @@ func (app *Application) Run() (err error) {
 
 	server := &http.Server{
 		Addr:         app.Config.Addr,
-		Handler:      router.SetupRouter(internalToken, rRouter),
+		Handler:      router.SetupRouter(internalToken, controllers.ReadyHandler(db), rRouter),
 		ReadTimeout:  10 * time.Second, // Set read timeout to 10 seconds
 		WriteTimeout: 10 * time.Second, // Set write timeout to 10 seconds
 	}
