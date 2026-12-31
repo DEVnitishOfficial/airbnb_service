@@ -33,8 +33,14 @@ class RoomRepository extends BaseRepository<Room> {
     });
   }
 
+  /**
+   * Inserts inventory rows, skipping any date the category already has: the
+   * unique (room_category_id, date_of_availability) key turns a second row for
+   * a night, e.g. from two overlapping jobs, into a no-op instead of doubling
+   * that night's rooms.
+   */
   async bulkCreate(rooms: CreationAttributes<Room>[]) {
-    return await this.model.bulkCreate(rooms);
+    return await this.model.bulkCreate(rooms, { ignoreDuplicates: true });
   }
 
   async findLatestDatesForAllCategories(): Promise<

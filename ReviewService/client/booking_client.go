@@ -13,6 +13,11 @@ import (
 // ErrBookingNotFound means BookingService has no booking with that id.
 var ErrBookingNotFound = errors.New("booking not found")
 
+// BookingLookupTimeout bounds a booking lookup. It runs inside a request, so it
+// is shorter than the server's 10s WriteTimeout: a slow BookingService still
+// leaves time to send the error response.
+const BookingLookupTimeout = 5 * time.Second
+
 // Booking is what BookingService tells other services about a booking.
 type Booking struct {
 	ID           int64     `json:"id"`
@@ -33,14 +38,14 @@ type BookingClient struct {
 func NewBookingClient(baseURL string, internalToken string) *BookingClient {
 	return &BookingClient{
 		BaseURL:       baseURL,
-		HttpClient:    &http.Client{Timeout: RequestTimeout},
+		HttpClient:    &http.Client{Timeout: BookingLookupTimeout},
 		internalToken: internalToken,
 	}
 }
 
 // GetBooking fetches a booking through BookingService's internal route, which
 // the gateway does not expose. It returns ErrBookingNotFound on a 404.
-func (c *BookingClient) GetBooking(ctx context.Context, bookingID int64) (*Booking, error) {
+func (c *BookingClient) GetBooking(ctx context.Context, bookingID int64) (_ *Booking, err error) {
 	url := fmt.Sprintf("%s/api/v1/internal/bookings/%d", c.BaseURL, bookingID)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -52,7 +57,11 @@ func (c *BookingClient) GetBooking(ctx context.Context, bookingID int64) (*Booki
 	if err != nil {
 		return nil, fmt.Errorf("get booking %d: %w", bookingID, err)
 	}
-	defer resp.Body.Close()
+	defer func() {
+		if cerr := resp.Body.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("close booking %d response: %w", bookingID, cerr))
+		}
+	}()
 
 	switch resp.StatusCode {
 	case http.StatusOK:

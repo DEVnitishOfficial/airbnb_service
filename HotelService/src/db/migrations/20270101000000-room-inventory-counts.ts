@@ -29,18 +29,46 @@ module.exports = {
         CONSTRAINT room_bookings_room_fk FOREIGN KEY (room_id) REFERENCES rooms (id)
       )`);
 
-    // Existing data: every row gets its category's room count, minus the one
-    // booking it may already hold, which becomes that booking's hold.
+    // Existing data: every row gets its category's room count; the booking it
+    // may already hold becomes that booking's hold (free rooms are set below).
     await q(`
       UPDATE rooms r
       JOIN room_categories c ON c.id = r.room_category_id
-      SET r.total_count = GREATEST(c.room_count, 1),
-          r.available_count = GREATEST(c.room_count, 1) - (r.booking_id IS NOT NULL)`);
+      SET r.total_count = GREATEST(c.room_count, 1)`);
     await q(`
       INSERT INTO room_bookings (room_id, booking_id)
       SELECT id, booking_id FROM rooms WHERE booking_id IS NOT NULL`);
 
+    // A night now carries the whole category's count, so a second row for the
+    // same category and date would double it. The old schema allowed such rows:
+    // keep the lowest id, move the other rows' holds onto it, drop the others.
+    const duplicates = `
+      SELECT room_category_id, date_of_availability, MIN(id) AS keep_id
+      FROM rooms GROUP BY room_category_id, date_of_availability HAVING COUNT(*) > 1`;
+    await q(`
+      UPDATE room_bookings rb
+      JOIN rooms r ON r.id = rb.room_id
+      JOIN (${duplicates}) k
+        ON k.room_category_id = r.room_category_id
+       AND k.date_of_availability = r.date_of_availability
+      SET rb.room_id = k.keep_id`);
+    await q(`
+      DELETE r FROM rooms r
+      JOIN (${duplicates}) k
+        ON k.room_category_id = r.room_category_id
+       AND k.date_of_availability = r.date_of_availability
+      WHERE r.id <> k.keep_id`);
+    // Free rooms = total minus the holds the row now has
+    await q(`
+      UPDATE rooms r
+      LEFT JOIN (SELECT room_id, COUNT(*) AS held FROM room_bookings GROUP BY room_id) h
+        ON h.room_id = r.id
+      SET r.available_count = GREATEST(r.total_count - COALESCE(h.held, 0), 0)`);
+
     await q(`ALTER TABLE rooms DROP COLUMN booking_id`);
+    await q(`
+      ALTER TABLE rooms
+        ADD UNIQUE KEY rooms_category_date (room_category_id, date_of_availability)`);
     await q(`
       ALTER TABLE rooms
         ADD CONSTRAINT rooms_available_within_total
@@ -50,13 +78,30 @@ module.exports = {
   async down(queryInterface: QueryInterface) {
     const q = (sql: string) => queryInterface.sequelize.query(sql);
 
+    // The old shape holds one booking per row. With more, rolling back would
+    // keep one and silently free rooms that other live bookings hold, so refuse
+    // before changing anything.
+    const [shared] = await queryInterface.sequelize.query(`
+      SELECT room_id FROM room_bookings GROUP BY room_id HAVING COUNT(*) > 1 LIMIT 1`);
+    if ((shared as unknown[]).length > 0) {
+      throw new Error(
+        "Cannot roll back: some nights are held by more than one booking, " +
+          "which the old one-booking-per-row schema cannot represent",
+      );
+    }
+
+    // The room_category_id foreign key uses the unique key as its index, so give
+    // it a plain one in the same statement
+    await q(`
+      ALTER TABLE rooms
+        ADD INDEX rooms_room_category_id (room_category_id),
+        DROP INDEX rooms_category_date`);
     await q(`ALTER TABLE rooms DROP CHECK rooms_available_within_total`);
     await q(`ALTER TABLE rooms ADD COLUMN booking_id INT NULL`);
-    // One booking per row is all the old shape can hold
+    // Checked above: each row has at most one hold
     await q(`
       UPDATE rooms r
-      JOIN (SELECT room_id, MIN(booking_id) AS booking_id FROM room_bookings GROUP BY room_id) h
-        ON h.room_id = r.id
+      JOIN room_bookings h ON h.room_id = r.id
       SET r.booking_id = h.booking_id`);
     await q(`DROP TABLE room_bookings`);
     await q(`ALTER TABLE rooms DROP COLUMN available_count, DROP COLUMN total_count`);

@@ -15,8 +15,10 @@ func TestGetBookingReadsBookingService(t *testing.T) {
 		if r.URL.Path != "/api/v1/internal/bookings/5" || r.Header.Get(servicetoken.Header) != "token" {
 			t.Errorf("got %s with token %q", r.URL.Path, r.Header.Get(servicetoken.Header))
 		}
-		_, _ = w.Write([]byte(`{"success":true,"data":{"id":5,"userId":7,"hotelId":4,"status":"CONFIRMED",` +
-			`"checkInDate":"2027-01-10T00:00:00.000Z","checkOutDate":"2027-01-12T00:00:00.000Z"}}`))
+		if _, err := w.Write([]byte(`{"success":true,"data":{"id":5,"userId":7,"hotelId":4,"status":"CONFIRMED",` +
+			`"checkInDate":"2027-01-10T00:00:00.000Z","checkOutDate":"2027-01-12T00:00:00.000Z"}}`)); err != nil {
+			t.Errorf("write booking fixture: %v", err)
+		}
 	}))
 	defer srv.Close()
 

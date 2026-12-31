@@ -254,3 +254,18 @@ func TestCreateChecksTheBookingFirst(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateRejectsAnOutOfRangeBookingIdWithoutALookup(t *testing.T) {
+	for _, id := range []string{"-5", "0", "2147483648"} {
+		app, repo := newApp()
+		before := len(repo.reviews)
+		body := `{"booking_id": ` + id + `, "hotel_id": 4, "comment": "great", "rating": 5}`
+		rec := send(app, http.MethodPost, "/reviews", author, body)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("booking_id %s: status = %d, want 400; body %s", id, rec.Code, rec.Body)
+		}
+		if len(repo.reviews) != before {
+			t.Fatalf("booking_id %s: a review was saved", id)
+		}
+	}
+}

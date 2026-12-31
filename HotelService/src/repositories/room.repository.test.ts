@@ -102,3 +102,14 @@ describe("deleteBookingIdFromRooms", () => {
     expect(RoomBooking.destroy).not.toHaveBeenCalled();
   });
 });
+
+describe("bulkCreate", () => {
+  it("skips a night the category already has instead of adding a second row", async () => {
+    const bulkCreate = vi.fn();
+    (Room as unknown as { bulkCreate: typeof bulkCreate }).bulkCreate = bulkCreate;
+
+    await repo.bulkCreate([]);
+
+    expect(bulkCreate).toHaveBeenCalledWith([], { ignoreDuplicates: true });
+  });
+});

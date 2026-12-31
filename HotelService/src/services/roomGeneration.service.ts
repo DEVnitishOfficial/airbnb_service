@@ -114,9 +114,14 @@ export async function processDateBatch(
   // How the below solution solve n+1 queries problem
   //Instead of calling findRoomCategoryByIdAndDate for each day separately, fetch all existing rooms for the date range in one query:
 
+  // Rows are stored per calendar day (DATE). Look up from UTC midnight, or a
+  // start with a time of day would miss that first day's row and create it again.
+  const firstDay = new Date(
+    Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), startDate.getUTCDate()),
+  );
   const existingRooms = await roomRepository.findRoomsByCategoryAndDateRange(
     roomCategory.id,
-    startDate,
+    firstDay,
     endDate,
   );
 
