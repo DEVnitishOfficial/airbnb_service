@@ -53,11 +53,9 @@ RoomCategory.init(
     },
     createdAt: {
       type: "DATE",
-      defaultValue: new Date(),
     },
     updatedAt: {
       type: "DATE",
-      defaultValue: new Date(),
     },
     deletedAt: {
       type: "DATE",
@@ -69,6 +67,9 @@ RoomCategory.init(
     sequelize: sequelize,
     underscored: true,
     timestamps: true,
+    // Deleted categories (and those of deleted hotels) are skipped by every find,
+    // so no rooms are generated or offered for them
+    paranoid: true,
   },
 );
 

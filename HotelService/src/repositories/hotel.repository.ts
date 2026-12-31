@@ -2,10 +2,17 @@
 
 import logger from "../config/logger.config";
 import Hotel from "../db/models/hotel";
+import { Op, WhereOptions } from "sequelize";
 import Room from "../db/models/room";
 import RoomCategory from "../db/models/roomCategory";
+import sequelize from "../db/models/sequelize";
 import { NotFoundError } from "../utils/errors/app.error";
 import BaseRepository from "./base.repository";
+
+// The user's text matches literally: % and _ (LIKE wildcards) and \ are escaped
+function likePattern(text: string) {
+  return `%${text.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
+}
 
 export class HotelRepository extends BaseRepository<Hotel> {
   // here we are passing Hotel in the BaseRepository class as a generic type T, so that we can use the methods of BaseRepository class on Hotel model
@@ -31,16 +38,73 @@ export class HotelRepository extends BaseRepository<Hotel> {
     return hotels;
   }
 
-  async softDeleteHotelById(id: number): Promise<Hotel> {
-    const hotel = await this.model.findByPk(id);
-    if (!hotel) {
-      logger.error(`Hotel not found : ${id}`);
-      throw new NotFoundError(`Hotel with id ${id} not found`);
+  /**
+   * Soft-deletes the hotel with its room categories and room nights, together.
+   * The rows stay, so bookings and reviews that point at them keep working, and
+   * a cancelled booking still gives its nights back; but the hotel is no longer
+   * listed, found, updated or offered for booking.
+   */
+  async softDeleteHotelById(id: number): Promise<void> {
+    await sequelize.transaction(async (transaction) => {
+      const deleted = await this.model.destroy({ where: { id }, transaction });
+      if (!deleted) {
+        throw new NotFoundError(`Hotel with id ${id} not found`);
+      }
+      await RoomCategory.destroy({ where: { hotelId: id }, transaction });
+      // Room is not paranoid: its queries filter on deleted_at themselves
+      await Room.update(
+        { deletedAt: new Date() },
+        { where: { hotelId: id, deletedAt: { [Op.is]: null } }, transaction },
+      );
+    });
+    logger.info(`Hotel soft deleted with its rooms: ${id}`);
+  }
+
+  /** One page of live hotels, oldest first so pages do not shift, and the total. */
+  async findPage(page: number, limit: number) {
+    const { rows, count } = await this.model.findAndCountAll({
+      order: [["id", "ASC"]],
+      limit,
+      offset: (page - 1) * limit,
+    });
+    return { hotels: rows, total: count };
+  }
+
+  /**
+   * Search for SEARCH_ENGINE=mysql: q is a substring of the name or address,
+   * location a substring of the location; best rated first.
+   */
+  async search(params: {
+    q?: string;
+    location?: string;
+    minRating?: number;
+    page: number;
+    limit: number;
+  }) {
+    const { q, location, minRating, page, limit } = params;
+    const where: WhereOptions<Hotel>[] = [];
+    if (q) {
+      const pattern = likePattern(q);
+      where.push({
+        [Op.or]: [{ name: { [Op.like]: pattern } }, { address: { [Op.like]: pattern } }],
+      });
     }
-    hotel.deletedAt = new Date();
-    await hotel.save(); // Save the changes to the database
-    logger.info(`Hotel soft deleted successfully, ${hotel.id}`);
-    return hotel;
+    if (location) {
+      where.push({ location: { [Op.like]: likePattern(location) } });
+    }
+    if (minRating !== undefined) {
+      where.push({ rating: { [Op.gte]: minRating } });
+    }
+    return await this.model.findAndCountAll({
+      where: { [Op.and]: where },
+      // MySQL sorts NULL last when descending: unrated hotels come after rated ones
+      order: [
+        ["rating", "DESC"],
+        ["id", "ASC"],
+      ],
+      limit,
+      offset: (page - 1) * limit,
+    });
   }
 
   async getHotelById(hotelId: number) {

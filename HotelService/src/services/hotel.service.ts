@@ -1,5 +1,6 @@
 import { createHotelDto, updateHotelDto, updateHotelRatingDto } from "../dto/hotel.dto";
 import { HotelRepository } from "../repositories/hotel.repository";
+import { HOTEL_FIELDS } from "../validators/hotel.validator";
 
 const hotelRepository = new HotelRepository();
 
@@ -15,9 +16,10 @@ function pickDefined<T extends object, K extends keyof T>(data: T, keys: K[]): P
   return picked;
 }
 
-export async function createHotelService(hotelData: createHotelDto) {
-  const { name, address, location } = hotelData;
-  const hotel = await hotelRepository.create({ name, address, location });
+// ownerId: the gateway user who created it (from X-User-ID), never the body
+export async function createHotelService(hotelData: createHotelDto, ownerId: number | null) {
+  const fields = pickDefined(hotelData, [...HOTEL_FIELDS]);
+  const hotel = await hotelRepository.create({ ...fields, ownerId });
   return hotel;
 }
 
@@ -26,13 +28,13 @@ export async function getHotelByIdService(id: number) {
   return hotel;
 }
 
-export async function getAllHotelService() {
-  const hotels = await hotelRepository.findAll();
-  return hotels;
+export async function getAllHotelService(page: number, limit: number) {
+  const { hotels, total } = await hotelRepository.findPage(page, limit);
+  return { hotels, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
 }
 
 export async function updateHotelService(id: number, hotelData: updateHotelDto) {
-  const changes = pickDefined(hotelData, ["name", "address", "location"]);
+  const changes = pickDefined(hotelData, [...HOTEL_FIELDS]);
   const updatedHotel = await hotelRepository.update(id, changes);
   return updatedHotel;
 }
@@ -44,8 +46,7 @@ export async function updateHotelRatingService(id: number, ratingData: updateHot
   return await hotelRepository.update(id, { rating, ratingCount });
 }
 
+// Soft delete: see HotelRepository.softDeleteHotelById
 export async function deleteHotelService(id: number) {
-  const hotel = await hotelRepository.findById(id);
-  await hotelRepository.delete({ id });
-  return;
+  await hotelRepository.softDeleteHotelById(id);
 }

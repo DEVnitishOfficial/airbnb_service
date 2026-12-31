@@ -27,6 +27,16 @@ class Hotel extends Model<InferAttributes<Hotel>, InferCreationAttributes<Hotel>
   declare deletedAt: CreationOptional<Date | null>;
   declare rating?: number;
   declare ratingCount?: number;
+  declare ownerId: CreationOptional<number | null>;
+  declare description: CreationOptional<string | null>;
+  declare city: CreationOptional<string | null>;
+  declare country: CreationOptional<string | null>;
+  declare latitude: CreationOptional<number | null>;
+  declare longitude: CreationOptional<number | null>;
+  declare checkInTime: CreationOptional<string | null>; // "HH:MM:SS"
+  declare checkOutTime: CreationOptional<string | null>;
+  declare amenities: CreationOptional<string[] | null>;
+  declare imageUrls: CreationOptional<string[] | null>;
 }
 
 Hotel.init(
@@ -51,11 +61,9 @@ Hotel.init(
     },
     createdAt: {
       type: "date",
-      defaultValue: new Date(),
     },
     updatedAt: {
       type: "date",
-      defaultValue: new Date(),
     },
     deletedAt: {
       type: "date",
@@ -69,12 +77,25 @@ Hotel.init(
       type: "number",
       defaultValue: null,
     },
+    ownerId: { type: "integer", allowNull: true },
+    description: { type: "text", allowNull: true },
+    city: { type: "string", allowNull: true },
+    country: { type: "string", allowNull: true },
+    latitude: { type: "decimal(9,6)", allowNull: true },
+    longitude: { type: "decimal(9,6)", allowNull: true },
+    checkInTime: { type: "time", allowNull: true },
+    checkOutTime: { type: "time", allowNull: true },
+    amenities: { type: "json", allowNull: true },
+    imageUrls: { type: "json", allowNull: true },
   },
   {
     tableName: "hotels", // Specify the table name in the database from which the model will be mapped to. In this case, it is "hotels".
     sequelize: sequelize, // pass the database credentials to the sequelize instance
     underscored: true, // Use snake_case for column names in the database like created_at, updated_at here we have in Hotel model used "createdAt" and "updatedAt" which will be automatically converted into "created_at" and "updated_at" in the database.
     timestamps: true, // Enable timestamps for createdAt and updatedAt fields
+    // destroy() sets deleted_at instead of removing the row, and every find skips
+    // deleted hotels; bookings and reviews still point at the row.
+    paranoid: true,
   },
 );
 

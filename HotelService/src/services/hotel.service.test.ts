@@ -14,7 +14,7 @@ import { createHotelService, updateHotelService } from "./hotel.service";
 
 // The routes validate bodies first; these tests show the service is safe on its
 // own, even if a body with extra fields ever reaches it.
-const smuggled = { rating: 1, ratingCount: 1, id: 999, deletedAt: new Date() };
+const smuggled = { rating: 1, ratingCount: 1, id: 999, deletedAt: new Date(), ownerId: 666 };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -28,7 +28,7 @@ describe("hotel service writes only descriptive fields", () => {
 
   it("drops them from a new hotel too", async () => {
     const hotel = { name: "Sea View", address: "1 Beach Rd", location: "Goa" };
-    await createHotelService({ ...hotel, ...smuggled } as never);
-    expect(repo.create).toHaveBeenCalledWith(hotel);
+    await createHotelService({ ...hotel, ...smuggled } as never, 7);
+    expect(repo.create).toHaveBeenCalledWith({ ...hotel, ownerId: 7 });
   });
 });

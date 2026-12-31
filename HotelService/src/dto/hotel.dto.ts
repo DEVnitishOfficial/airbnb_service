@@ -1,14 +1,9 @@
-export type createHotelDto = {
-  name: string;
-  address: string;
-  location: string;
-};
+import { z } from "zod";
+import { hotelSchema, updateHotelSchema } from "../validators/hotel.validator";
 
-export type updateHotelDto = {
-  name?: string;
-  address?: string;
-  location?: string;
-};
+// The shapes the routes accept, from the validators so they cannot drift apart
+export type createHotelDto = z.infer<typeof hotelSchema>;
+export type updateHotelDto = z.infer<typeof updateHotelSchema>;
 
 // Written only by ReviewService, from the reviews it has aggregated
 export type updateHotelRatingDto = {
@@ -21,4 +16,6 @@ export type HotelRecord = {
   name: string;
   address: string;
   location: string;
+  // DECIMAL: Sequelize returns it as a string
+  rating?: number | string | null;
 };
