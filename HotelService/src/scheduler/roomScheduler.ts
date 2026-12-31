@@ -5,11 +5,18 @@ import RoomCategoryRepository from "../repositories/roomCategory.repository";
 import { RoomGenerationJob } from "../dto/roomGeneration.dto";
 import { addRoomGenerationJobToQueue } from "../producers/roomGeneration.producer";
 import { serverConfig } from "../config";
+import { trackRuns } from "../utils/shutdown";
 
 const roomRepository = new RoomRepository();
 const roomCategoryRepository = new RoomCategoryRepository();
 
 let cronJob: ScheduledTask | null = null;
+
+const runs = trackRuns(async () => {
+  logger.info("Starting room availability extension check");
+  await extendRoomAvailability();
+  logger.info("Room availability extension check completed");
+});
 
 export async function startRoomSchedulerCronJob(): Promise<void> {
   if (cronJob) {
@@ -18,18 +25,22 @@ export async function startRoomSchedulerCronJob(): Promise<void> {
   }
 
   // Schedule job to run every minute in testing, every day at midnight in production
-  cronJob = cron.schedule(
-    serverConfig.ROOM_CRON,
-    async () => {
-      logger.info("Starting room availability extension check");
-      await extendRoomAvailability();
-      logger.info("Room availability extension check completed");
-    },
-    { timezone: "UTC" },
-  );
+  cronJob = cron.schedule(serverConfig.ROOM_CRON, () => runs.run(), { timezone: "UTC" });
 
   cronJob.start();
   logger.info(`Room availability extension scheduler started - running every ${"* * * * *"}`);
+}
+
+/**
+ * Stops scheduling new runs, then waits for a run already in progress, so its
+ * queue and database work is not cut off by the connections closing.
+ */
+export async function stopRoomSchedulerCronJob(): Promise<void> {
+  if (cronJob) {
+    await cronJob.stop();
+    cronJob = null;
+  }
+  await runs.drain();
 }
 
 export async function extendRoomAvailability(): Promise<void> {

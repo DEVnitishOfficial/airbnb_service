@@ -7,7 +7,7 @@ import { renderMailTemplate } from "../template/template.handler";
 import { sendEmail } from "../services/mailer.service";
 import logger from "../config/logger.config";
 
-export const setupEmailWorker = () => {
+export const setupEmailWorker = (): Worker<NotificationDTO> => {
   const emailProcessor = new Worker<NotificationDTO>(
     MAILER_QUEUE, // Name of the queue
     async (job: Job) => {
@@ -39,4 +39,6 @@ export const setupEmailWorker = () => {
   emailProcessor.on("completed", (job) => {
     console.log("Email processing completed successfully for job:", job.name);
   });
+
+  return emailProcessor;
 };

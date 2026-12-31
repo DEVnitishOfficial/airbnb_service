@@ -1,8 +1,9 @@
-import cron from "node-cron";
+import cron, { ScheduledTask } from "node-cron";
 import { PrismaClient } from "@prisma/client";
 import axios from "axios";
 import { hotelUrl } from "../api/hotelUrl";
 import { internalHeaders } from "../api/internalHeaders";
+import { trackRuns } from "../utils/shutdown";
 
 const prisma = new PrismaClient();
 
@@ -59,8 +60,7 @@ export async function releaseExpiredBookings(now: Date = new Date()) {
   }
 }
 
-const roomCleanupCron = cron.schedule("* * * * *", async () => {
-  // runs every minute
+const runs = trackRuns(async () => {
   console.log("Running cron job : Release expired bookings...");
   try {
     await releaseExpiredBookings();
@@ -70,7 +70,27 @@ const roomCleanupCron = cron.schedule("* * * * *", async () => {
   }
 });
 
+let roomCleanupCron: ScheduledTask | null = null;
+
 export function startBookingCleanupCronJob() {
-  roomCleanupCron.start();
+  if (roomCleanupCron) {
+    return;
+  }
+  // runs every minute
+  roomCleanupCron = cron.schedule("* * * * *", () => runs.run());
   console.log("Booking cleanup cron job started.");
+}
+
+/**
+ * Stops scheduling runs, waits for a run already in progress (so a booking is
+ * not left EXPIRED with its rooms half released), then closes this job's own
+ * database client.
+ */
+export async function stopBookingCleanupCronJob() {
+  if (roomCleanupCron) {
+    await roomCleanupCron.stop();
+    roomCleanupCron = null;
+  }
+  await runs.drain();
+  await prisma.$disconnect();
 }
