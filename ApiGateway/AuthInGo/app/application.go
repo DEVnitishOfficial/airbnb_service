@@ -12,6 +12,7 @@ import (
 	"AuthInGo/servicetoken"
 	"AuthInGo/token"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -44,7 +45,7 @@ func NewApplication(config Config) *Application {
 	}
 }
 
-func (app *Application) Run() error {
+func (app *Application) Run() (err error) {
 
 	// Validate the token config before anything else: a missing or weak
 	// JWT_SECRET must stop the service, not let it start insecurely.
@@ -79,7 +80,11 @@ func (app *Application) Run() error {
 		return err
 	}
 	// Runs after serve returns, so in-flight requests finish before the pool closes
-	defer db.Close()
+	defer func() {
+		if cerr := db.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("close database: %w", cerr))
+		}
+	}()
 
 	ur := repo.NewUserRepository(db)
 	rr := repo.NewRoleRepository(db)

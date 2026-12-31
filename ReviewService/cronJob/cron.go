@@ -3,6 +3,7 @@ package cronjob
 import (
 	"ReviewService/services"
 	"context"
+	"fmt"
 	"log"
 	"sync"
 	"time"
@@ -24,17 +25,20 @@ type Runner struct {
 }
 
 // StartCron schedules ProcessPendingRatings and runs it once shortly after
-// startup. Cancelling ctx skips that first run if it has not started yet.
+// startup. Cancelling ctx (the stop signal) schedules no more runs and skips
+// that first run if it has not started yet; a run already going continues, and
+// Stop waits for it.
 func StartCron(ctx context.Context, svc services.ReviewBatchProcessor, mode string) *Runner {
-	// starts a new cron job with UTC timezone regardless of server timezone
-	c := cron.New(cron.WithLocation(time.UTC))
-
-	var schedule string
+	schedule := "@every 30s"
 	if mode == "prod" {
 		schedule = "@hourly"
-	} else {
-		schedule = "@every 30s"
 	}
+	return startCron(ctx, svc, schedule)
+}
+
+func startCron(ctx context.Context, svc services.ReviewBatchProcessor, schedule string) *Runner {
+	// starts a new cron job with UTC timezone regardless of server timezone
+	c := cron.New(cron.WithLocation(time.UTC))
 
 	run := func() {
 		// A run gets its own deadline and is not cancelled by shutdown: stopping
@@ -56,6 +60,15 @@ func StartCron(ctx context.Context, svc services.ReviewBatchProcessor, mode stri
 
 	ctx, cancel := context.WithCancel(ctx)
 	r := &Runner{cron: c, cancel: cancel}
+
+	// Stop scheduling as soon as the stop signal arrives, not only when Stop is
+	// called after the HTTP drain: a run starting during the drain might not
+	// finish before the process exits.
+	go func() {
+		<-ctx.Done()
+		c.Stop()
+	}()
+
 	r.initial.Add(1)
 	go func() {
 		defer r.initial.Done()
@@ -74,7 +87,9 @@ func StartCron(ctx context.Context, svc services.ReviewBatchProcessor, mode stri
 // for ctx to end, whichever comes first.
 func (r *Runner) Stop(ctx context.Context) error {
 	r.cancel()
-	cronDone := r.cron.Stop() // done once running jobs have returned
+	// Safe to call again after the stop-signal goroutine did: the returned
+	// context is done once running jobs have returned.
+	cronDone := r.cron.Stop()
 
 	initialDone := make(chan struct{})
 	go func() {
@@ -86,7 +101,7 @@ func (r *Runner) Stop(ctx context.Context) error {
 		select {
 		case <-done:
 		case <-ctx.Done():
-			return ctx.Err()
+			return fmt.Errorf("stop rating cron: waiting for a run in progress: %w", ctx.Err())
 		}
 	}
 	log.Println("Cron stopped")

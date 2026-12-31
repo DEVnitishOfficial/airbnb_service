@@ -85,3 +85,29 @@ func TestStopGivesUpWhenItsContextEnds(t *testing.T) {
 		t.Fatalf("got %v, want a deadline error", err)
 	}
 }
+
+// countingProcessor counts runs and returns at once.
+type countingProcessor struct{ runs atomic.Int32 }
+
+func (p *countingProcessor) ProcessPendingRatings(context.Context) error {
+	p.runs.Add(1)
+	return nil
+}
+
+func TestTheStopSignalStopsSchedulingBeforeStopIsCalled(t *testing.T) {
+	prev := initialRunDelay
+	initialRunDelay = time.Hour // only scheduled runs in this test
+	t.Cleanup(func() { initialRunDelay = prev })
+
+	p := &countingProcessor{}
+	ctx, signal := context.WithCancel(context.Background())
+	r := startCron(ctx, p, "@every 1s")
+	t.Cleanup(func() { _ = r.Stop(context.Background()) })
+
+	signal() // the stop signal; Stop is not called (the HTTP drain is still going)
+	time.Sleep(1500 * time.Millisecond)
+
+	if n := p.runs.Load(); n != 0 {
+		t.Fatalf("%d scheduled runs started after the stop signal", n)
+	}
+}

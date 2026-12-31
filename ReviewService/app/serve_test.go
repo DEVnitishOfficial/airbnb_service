@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -34,7 +35,24 @@ func get(url string) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return http.DefaultClient.Do(req)
+	return testClient.Do(req)
+}
+
+// testClient gives up on its own, so a stuck request fails the test instead of
+// hanging it.
+var testClient = &http.Client{Timeout: 5 * time.Second}
+
+// waitStarted waits for the handler to start, failing fast if the request
+// failed first.
+func waitStarted(t *testing.T, started <-chan struct{}, reqErr <-chan error) {
+	t.Helper()
+	select {
+	case <-started:
+	case err := <-reqErr:
+		t.Fatalf("request failed before reaching the handler: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the request never reached the handler")
+	}
 }
 
 func waitResult(t *testing.T, done <-chan error) error {
@@ -68,9 +86,11 @@ func TestServeFinishesInFlightRequestsBeforeReturning(t *testing.T) {
 		err  error
 	}
 	got := make(chan result, 1)
+	reqErr := make(chan error, 1)
 	go func() {
 		resp, err := get(addr)
 		if err != nil {
+			reqErr <- err
 			got <- result{err: err}
 			return
 		}
@@ -78,7 +98,7 @@ func TestServeFinishesInFlightRequestsBeforeReturning(t *testing.T) {
 		b, err := io.ReadAll(resp.Body)
 		got <- result{string(b), err}
 	}()
-	<-started
+	waitStarted(t, started, reqErr)
 
 	stop() // the stop signal arrives mid-request
 
@@ -104,7 +124,12 @@ func TestServeFinishesInFlightRequestsBeforeReturning(t *testing.T) {
 
 	inFlight.Store(false)
 	close(release)
-	r := <-got
+	var r result
+	select {
+	case r = <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the in-flight request never completed")
+	}
 	if r.err != nil || r.body != "done" {
 		t.Fatalf("in-flight request: body %q, err %v", r.body, r.err)
 	}
@@ -155,26 +180,49 @@ func TestServeGivesUpAfterTheTimeout(t *testing.T) {
 		<-block
 	})
 	addr, stop, done := startServe(t, h, 100*time.Millisecond)
+	reqErr := make(chan error, 1)
 	go func() {
-		if resp, err := get(addr); err == nil {
-			_ = resp.Body.Close()
+		resp, err := get(addr)
+		if err != nil {
+			reqErr <- err
+			return
 		}
+		_ = resp.Body.Close()
 	}()
-	<-started
+	waitStarted(t, started, reqErr)
 	stop()
 	if err := waitResult(t, done); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("got %v, want a deadline error", err)
 	}
 }
 
-func TestServeReturnsWhenTheServerFails(t *testing.T) {
+func TestServeStillCleansUpWhenTheServerFails(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = ln.Close() // Serve on a closed listener fails straight away
-	err = serve(context.Background(), &http.Server{Handler: http.NotFoundHandler(), ReadHeaderTimeout: time.Second}, ln, time.Second)
-	if err == nil {
-		t.Fatal("expected an error")
+
+	cleanedUp := false
+	err = serve(context.Background(), &http.Server{Handler: http.NotFoundHandler(), ReadHeaderTimeout: time.Second}, ln, time.Second,
+		func(ctx context.Context) error {
+			cleanedUp = true
+			return nil
+		})
+	if err == nil || !strings.HasPrefix(err.Error(), "serve: ") {
+		t.Fatalf("got %v, want the serve error", err)
+	}
+	if !cleanedUp {
+		t.Error("cleanups were skipped after the server failed")
+	}
+}
+
+func TestServeNamesTheFailedCleanup(t *testing.T) {
+	_, stop, done := startServe(t, http.NotFoundHandler(), time.Second,
+		func(context.Context) error { return nil },
+		func(context.Context) error { return errors.New("boom") })
+	stop()
+	if err := waitResult(t, done); err == nil || !strings.Contains(err.Error(), "cleanup 2: boom") {
+		t.Fatalf("got %v, want it to name cleanup 2", err)
 	}
 }

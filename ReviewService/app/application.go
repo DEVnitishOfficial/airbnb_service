@@ -14,6 +14,7 @@ import (
 	"ReviewService/services"
 	"ReviewService/servicetoken"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -49,7 +50,7 @@ func NewApplication(cfg Config) *Application {
 	}
 }
 
-func (app *Application) Run() error {
+func (app *Application) Run() (err error) {
 
 	// Refuse to start without the internal token rather than serve the
 	// review routes to anyone who can reach this port.
@@ -76,7 +77,11 @@ func (app *Application) Run() error {
 		return err
 	}
 	// Runs after serve returns: requests and the cron finish before the pool closes
-	defer db.Close()
+	defer func() {
+		if cerr := db.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("close database: %w", cerr))
+		}
+	}()
 
 	rr := repo.NewReviewRepository(db)
 	rs := services.NewReviewService(rr)
