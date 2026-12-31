@@ -7,7 +7,7 @@ import { generateRoomsService } from "../services/roomGeneration.service";
 import logger from "../config/logger.config";
 import { asyncLocalStorage } from "../utils/helpers/request.helpers";
 
-export const setupRoomGenerationWorker = () => {
+export const setupRoomGenerationWorker = (): Worker => {
   const roomGenerationProcessor = new Worker<RoomGenerationJob & { correlationId: string }>(
     ROOM_GENERATION_QUEUE, // Name of the queue
     async (job: Job) => {
@@ -45,4 +45,6 @@ export const setupRoomGenerationWorker = () => {
   roomGenerationProcessor.on("completed", (job) => {
     console.log("Room generation processing completed successfully for job:", job.name);
   });
+
+  return roomGenerationProcessor;
 };

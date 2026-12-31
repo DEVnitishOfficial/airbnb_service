@@ -8,9 +8,14 @@ import { attachCorrelationIdMiddleware } from "./middlewares/correlation.middlew
 import { assertInternalToken, requireInternalToken } from "./middlewares/internalToken.middleware";
 import sequelize from "./db/models/sequelize";
 import { setupRoomGenerationWorker } from "./processors/roomGeneration.processors";
-import { startRoomSchedulerCronJob } from "./scheduler/roomScheduler";
-// Side-effect import: loading this module starts the ES indexing worker
-import "./processors/hotelIndex.processor";
+import { startRoomSchedulerCronJob, stopRoomSchedulerCronJob } from "./scheduler/roomScheduler";
+// Loading this module starts the ES indexing worker
+import hotelIndexingWorker from "./processors/hotelIndex.processor";
+import { roomGenerationQueue } from "./queues/roomGeneration.queue";
+import { HotelIndexQueue } from "./queues/hotelIndex.queue";
+import { getRedisConnObject } from "./config/redis.config";
+import { esClient } from "./lib/elasticsearch.client";
+import { describeError, onStopSignal, shutdown } from "./utils/shutdown";
 
 // Refuse to start without the internal token rather than run unprotected
 const internalToken = assertInternalToken(serverConfig.INTERNAL_SERVICE_TOKEN);
@@ -29,12 +34,37 @@ app.use("/api/v2", v2Router);
 
 app.use(genericErrorHandler);
 
-app.listen(serverConfig.PORT, async () => {
-  console.log(`server is listening at  http://localhost:${serverConfig.PORT}`);
-  logger.info("press Ctrl + C to stop the server", { name: "dev-server" });
-  await sequelize.authenticate(); // this will check the connection to the database and if the connection is successful then it will return a promise otherwise it will throw an error.
+async function main() {
+  await sequelize.authenticate(); // fails fast if the database is unreachable
   logger.info("Database connected successfully");
-  setupRoomGenerationWorker();
-  startRoomSchedulerCronJob();
+
+  const server = app.listen(serverConfig.PORT, () => {
+    console.log(`server is listening at  http://localhost:${serverConfig.PORT}`);
+    logger.info("press Ctrl + C to stop the server", { name: "dev-server" });
+  });
+  const roomGenerationWorker = setupRoomGenerationWorker();
+  await startRoomSchedulerCronJob();
   logger.info("Room availability extension scheduler initialized");
+
+  // Order: stop taking work, finish the work in progress, then close what it uses
+  onStopSignal(
+    () =>
+      shutdown(server, [
+        { name: "room scheduler", run: stopRoomSchedulerCronJob },
+        // close() waits for the job each worker is running
+        { name: "room generation worker", run: () => roomGenerationWorker.close() },
+        { name: "hotel indexing worker", run: () => hotelIndexingWorker.close() },
+        { name: "room generation queue", run: () => roomGenerationQueue.close() },
+        { name: "hotel indexing queue", run: () => HotelIndexQueue.close() },
+        { name: "redis", run: () => getRedisConnObject().quit() },
+        { name: "elasticsearch", run: () => esClient.close() },
+        { name: "database", run: () => sequelize.close() },
+      ]),
+    { log: { info: (m) => logger.info(m), error: (m) => logger.error(m) } },
+  );
+}
+
+main().catch((error: unknown) => {
+  logger.error(`Failed to start: ${describeError(error)}`);
+  process.exit(1);
 });

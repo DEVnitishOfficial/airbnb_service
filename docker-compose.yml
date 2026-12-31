@@ -10,6 +10,9 @@ name: airbnb
 
 x-node-service: &node-service
   restart: unless-stopped
+  # Above the 10s the service gives requests, workers and crons on SIGTERM
+  # (SHUTDOWN_TIMEOUT_MS)
+  stop_grace_period: 15s
   networks: [backend]
 
 # Services call each other over plain HTTP inside the private Compose network on
