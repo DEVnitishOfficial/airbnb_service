@@ -144,6 +144,7 @@ services:
       HOTEL_SERVICE_URL: http://hotel-service:3001
       BOOKING_SERVICE_URL: http://booking-service:3005
       REVIEW_SERVICE_URL: http://review-service:8081
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
     depends_on:
       gateway-migrate: { condition: service_completed_successfully }
     networks: [backend]
