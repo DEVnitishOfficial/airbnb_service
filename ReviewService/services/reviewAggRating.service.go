@@ -5,6 +5,7 @@ import (
 	repositories "ReviewService/db/repositories"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -14,14 +15,25 @@ type ReviewBatchProcessor interface {
 	ProcessPendingRatings(ctx context.Context) error
 }
 
+// HotelRatingClient reads and sets a hotel's rating in HotelService.
+// *client.HotelClient implements it.
+type HotelRatingClient interface {
+	GetHotelRating(ctx context.Context, hotelID int64) (*client.HotelRating, error)
+	UpdateHotelRating(ctx context.Context, hotelID int64, rating float64, count int64) error
+}
+
+// applyTimeout bounds applying one hotel's new rating: the HotelService update
+// (itself limited by the client's 10s timeout) and marking its reviews synced.
+const applyTimeout = 20 * time.Second
+
 type ReviewBatchProcessorImpl struct {
 	repo        repositories.ReviewRepositoryAggRating
-	hotelClient *client.HotelClient
+	hotelClient HotelRatingClient
 	db          *sql.DB
 	lockName    string
 }
 
-func NewReviewBatchProcessor(db *sql.DB, repo repositories.ReviewRepositoryAggRating, hotelClient *client.HotelClient) *ReviewBatchProcessorImpl {
+func NewReviewBatchProcessor(db *sql.DB, repo repositories.ReviewRepositoryAggRating, hotelClient HotelRatingClient) *ReviewBatchProcessorImpl {
 	return &ReviewBatchProcessorImpl{
 		repo:        repo,
 		hotelClient: hotelClient,
@@ -63,16 +75,16 @@ func (s *ReviewBatchProcessorImpl) ProcessPendingRatings(ctx context.Context) er
 		return nil
 	}
 
-	for _, a := range aggs {
-		tx, err := s.repo.BeginTx(ctx)
-		if err != nil {
-			log.Printf("begin tx hotel %d: %v", a.HotelID, err)
-			continue
+	for i, a := range aggs {
+		// Out of time: leave the rest for the next run rather than start a
+		// hotel this run might not finish.
+		if err := ctx.Err(); err != nil {
+			log.Printf("ProcessPendingRatings: stopping early, %d hotels left for the next run: %v", len(aggs)-i, err)
+			break
 		}
 
 		hotelData, err := s.hotelClient.GetHotelRating(ctx, a.HotelID)
 		if err != nil {
-			tx.Rollback()
 			log.Printf("hotel fetch failed for %d: %v", a.HotelID, err)
 			continue
 		}
@@ -87,25 +99,42 @@ func (s *ReviewBatchProcessorImpl) ProcessPendingRatings(ctx context.Context) er
 		// This ensures that larger counts have more influence on the new average.
 		newAvg := ((oldAvg * float64(oldCnt)) + a.Sum) / float64(newCount)
 
-		if err := s.hotelClient.UpdateHotelRating(ctx, a.HotelID, newAvg, newCount); err != nil {
-			tx.Rollback()
-			log.Printf("hotel update failed for %d: %v", a.HotelID, err)
-			continue
-		}
-
-		if err := s.repo.MarkReviewsAsSynced(ctx, tx, a.HotelID, cutoff); err != nil {
-			tx.Rollback()
-			log.Printf("mark reviews synced for hotel %d err: %v", a.HotelID, err)
-			continue
-		}
-
-		if err := tx.Commit(); err != nil {
-			log.Printf("commit err for hotel %d: %v", a.HotelID, err)
+		if err := s.applyRating(ctx, a.HotelID, newAvg, newCount, cutoff); err != nil {
+			log.Printf("apply rating for hotel %d: %v", a.HotelID, err)
 			continue
 		}
 
 		log.Printf("✅ Processed hotel %d: added %d ratings (sum=%.2f) → new_count=%d new_avg=%.2f",
 			a.HotelID, a.Count, a.Sum, newCount, newAvg)
+	}
+	return nil
+}
+
+// applyRating sends the new rating to HotelService, then marks the hotel's
+// reviews as synced. Once the update is sent, the two steps belong together:
+// if HotelService counted the reviews but they were not marked synced, the next
+// run would count them again. So they run on their own deadline, which the
+// run's deadline cannot cut short.
+func (s *ReviewBatchProcessorImpl) applyRating(ctx context.Context, hotelID int64, rating float64, count int64, cutoff string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), applyTimeout)
+	defer cancel()
+
+	if err := s.hotelClient.UpdateHotelRating(ctx, hotelID, rating, count); err != nil {
+		return fmt.Errorf("update hotel rating: %w", err)
+	}
+
+	tx, err := s.repo.BeginTx(ctx)
+	if err != nil {
+		return fmt.Errorf("hotel updated, but begin tx to mark reviews synced: %w", err)
+	}
+	if err := s.repo.MarkReviewsAsSynced(ctx, tx, hotelID, cutoff); err != nil {
+		if rbErr := tx.Rollback(); rbErr != nil {
+			err = errors.Join(err, fmt.Errorf("rollback: %w", rbErr))
+		}
+		return fmt.Errorf("hotel updated, but mark reviews synced: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("hotel updated, but commit synced reviews: %w", err)
 	}
 	return nil
 }

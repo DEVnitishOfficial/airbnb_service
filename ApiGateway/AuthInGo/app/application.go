@@ -11,8 +11,14 @@ import (
 	service "AuthInGo/services"
 	"AuthInGo/servicetoken"
 	"AuthInGo/token"
+	"context"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 )
 
@@ -39,7 +45,7 @@ func NewApplication(config Config) *Application {
 	}
 }
 
-func (app *Application) Run() error {
+func (app *Application) Run() (err error) {
 
 	// Validate the token config before anything else: a missing or weak
 	// JWT_SECRET must stop the service, not let it start insecurely.
@@ -73,6 +79,12 @@ func (app *Application) Run() error {
 		fmt.Println("Error setting up database:", err)
 		return err
 	}
+	// Runs after serve returns, so in-flight requests finish before the pool closes
+	defer func() {
+		if cerr := db.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("close database: %w", cerr))
+		}
+	}()
 
 	ur := repo.NewUserRepository(db)
 	rr := repo.NewRoleRepository(db)
@@ -110,7 +122,15 @@ func (app *Application) Run() error {
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
 	}
+	// SIGTERM is what docker stop and orchestrators send; SIGINT is Ctrl+C
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	ln, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", server.Addr, err)
+	}
 	fmt.Println("Starting server on http://localhost", app.Config.Addr)
 
-	return server.ListenAndServe()
+	return serve(ctx, server, ln, ShutdownTimeout)
 }

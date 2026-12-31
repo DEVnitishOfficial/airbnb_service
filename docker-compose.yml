@@ -128,6 +128,8 @@ services:
   gateway:
     build: { context: ./ApiGateway/AuthInGo, target: runtime }
     restart: unless-stopped
+    # Above the 10s the service gives in-flight requests on SIGTERM (app.ShutdownTimeout)
+    stop_grace_period: 15s
     ports:
       # This machine only by default. Set GATEWAY_BIND=0.0.0.0 to expose it to the
       # network, behind a TLS-terminating proxy: logins and tokens travel over it.
@@ -197,6 +199,8 @@ services:
   review-service:
     build: { context: ./ReviewService, target: runtime }
     restart: unless-stopped
+    # Above the 10s the service gives requests and a rating run on SIGTERM
+    stop_grace_period: 15s
     environment:
       <<: [*plaintext, *db-tls]
       PORT: ":8081"
