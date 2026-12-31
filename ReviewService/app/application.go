@@ -13,8 +13,13 @@ import (
 	"ReviewService/router"
 	"ReviewService/services"
 	"ReviewService/servicetoken"
+	"context"
 	"fmt"
+	"net"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 )
 
@@ -70,6 +75,8 @@ func (app *Application) Run() error {
 		fmt.Println("Error setting up database:", err)
 		return err
 	}
+	// Runs after serve returns: requests and the cron finish before the pool closes
+	defer db.Close()
 
 	rr := repo.NewReviewRepository(db)
 	rs := services.NewReviewService(rr)
@@ -83,6 +90,14 @@ func (app *Application) Run() error {
 		WriteTimeout: 10 * time.Second, // Set write timeout to 10 seconds
 	}
 
+	// SIGTERM is what docker stop and orchestrators send; SIGINT is Ctrl+C
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	ln, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", server.Addr, err)
+	}
 	fmt.Println("Starting Review Service on", app.Config.Addr)
 
 	// Create dependent services
@@ -92,7 +107,8 @@ func (app *Application) Run() error {
 
 	// Start cron
 	mode := env.GetString("APP_MODE", "test")
-	cronjob.StartCron(svc, mode)
+	ratings := cronjob.StartCron(ctx, svc, mode)
 
-	return server.ListenAndServe()
+	// On a stop signal: drain HTTP requests, then wait for a rating run in progress
+	return serve(ctx, server, ln, ShutdownTimeout, ratings.Stop)
 }
