@@ -23,6 +23,8 @@ import (
 // publicRoutes may be called without a token. Anything else must return 401.
 var publicRoutes = map[string]bool{
 	"GET /ping":                  true,
+	"GET /health":                true, // probes
+	"GET /ready":                 true,
 	"POST /signup":               true,
 	"POST /signin":               true,
 	"* /fakestoreService/*":      true, // audit S14: to be removed
@@ -81,11 +83,12 @@ func (userOnlyRoles) HasAllRoles(_ int64, roles []string) (bool, error) {
 // every request in these tests must be stopped before it reaches a handler.
 func newTestRouter(t *testing.T) (*chi.Mux, string) {
 	t.Helper()
-	return newTestRouterWithCORS(t, nil)
+	return newTestRouterWithCORS(t, nil, 1000)
 }
 
-// newTestRouterWithCORS is newTestRouter with the given browser origins allowed.
-func newTestRouterWithCORS(t *testing.T, origins []string) (*chi.Mux, string) {
+// newTestRouterWithCORS is newTestRouter with the given browser origins allowed
+// and the given per-client limit (requests a minute, for every route).
+func newTestRouterWithCORS(t *testing.T, origins []string, perMinute int) (*chi.Mux, string) {
 	t.Helper()
 	tokens, err := token.NewManager(strings.Repeat("k", token.MinSecretLength), time.Hour)
 	if err != nil {
@@ -96,7 +99,11 @@ func newTestRouterWithCORS(t *testing.T, origins []string) (*chi.Mux, string) {
 		t.Fatal(err)
 	}
 	auth := middlewares.NewAuthenticator(tokens, userOnlyRoles{})
-	mux := SetUpRouter(middlewares.NewCORS(origins), auth, "", gateway.DefaultServices(gateway.Upstreams{Hotel: gateway.DefaultHotelURL, Booking: gateway.DefaultBookingURL, Review: gateway.DefaultReviewURL}),
+	limits, err := middlewares.NewRateLimits(perMinute, perMinute, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := SetUpRouter(middlewares.NewCORS(origins), limits.Middleware, http.HandlerFunc(controllers.HealthHandler), auth, "", gateway.DefaultServices(gateway.Upstreams{Hotel: gateway.DefaultHotelURL, Booking: gateway.DefaultBookingURL, Review: gateway.DefaultReviewURL}),
 		NewUserRouter(*controllers.NewUserController(nil), auth),
 		NewRoleRouter(*controllers.NewRoleController(nil), auth),
 		NewPermissionRouter(*controllers.NewPermissionController(nil), auth),
@@ -199,7 +206,7 @@ func TestSelfOrAdminRoutesRejectOtherUsers(t *testing.T) {
 // carry CORS headers or the frontend can't read it.
 func TestCORSRunsBeforeTheRateLimiter(t *testing.T) {
 	const origin = "https://app.example.com"
-	mux, _ := newTestRouterWithCORS(t, []string{origin})
+	mux, _ := newTestRouterWithCORS(t, []string{origin}, 5)
 
 	request := func(method string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, "/ping", nil)

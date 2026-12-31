@@ -68,6 +68,10 @@ func (app *Application) Run() (err error) {
 	}
 
 	// Which browser origins may call the gateway; a malformed origin stops startup
+	limits, err := middlewares.RateLimitsFromEnv()
+	if err != nil {
+		return fmt.Errorf("rate limit config: %w", err)
+	}
 	cors, err := middlewares.CORSFromEnv()
 	if err != nil {
 		return fmt.Errorf("cors config: %w", err)
@@ -118,7 +122,7 @@ func (app *Application) Run() (err error) {
 	server := &http.Server{
 		// below is the configuration of the server
 		Addr:         app.Config.Addr,
-		Handler:      router.SetUpRouter(cors, auth, internalToken, gateway.DefaultServices(upstreams), uRouter, rRouter, pRouter, rpRouter, urRouter),
+		Handler:      router.SetUpRouter(cors, limits.Middleware, controllers.ReadyHandler(db), auth, internalToken, gateway.DefaultServices(upstreams), uRouter, rRouter, pRouter, rpRouter, urRouter),
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
 	}
