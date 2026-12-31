@@ -8,15 +8,15 @@ import logger from "../config/logger.config";
 import { asyncLocalStorage } from "../utils/helpers/request.helpers";
 
 export const setupRoomGenerationWorker = (): Worker => {
-  const roomGenerationProcessor = new Worker<RoomGenerationJob & { correlationId: string }>(
+  // The producer queues { payload, correlationId }
+  const roomGenerationProcessor = new Worker<{ payload: RoomGenerationJob; correlationId: string }>(
     ROOM_GENERATION_QUEUE, // Name of the queue
     async (job: Job) => {
       if (job.name !== ROOM_GENERATION_PAYLOAD) {
         throw new Error("Invalid job name");
       }
 
-      const payload = job.data;
-      const correlationId = job.data.correlationId;
+      const { payload, correlationId } = job.data;
       logger.info(
         `Processing room generation for: ${JSON.stringify(payload)} and correlationId: ${correlationId}`,
       );

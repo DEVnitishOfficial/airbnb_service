@@ -7,6 +7,7 @@ import {
 import { validateRequestBody } from "../../validators";
 import {
   getAvailableRoomSchema,
+  releaseRoomsSchema,
   updateBookingIdToRoomsSchema,
 } from "../../validators/room.validator";
 
@@ -22,6 +23,6 @@ roomRouter.put(
   validateRequestBody(updateBookingIdToRoomsSchema),
   updateBookingIdToRoomsController,
 );
-roomRouter.post("/release", releaseRoomsController);
+roomRouter.post("/release", validateRequestBody(releaseRoomsSchema), releaseRoomsController);
 
 export default roomRouter;

@@ -20,6 +20,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -27,11 +29,21 @@ import (
 	"github.com/go-sql-driver/mysql"
 )
 
-const migrationFile = "../migrations/20250101000000_create_reviews_table.sql"
+const migrationsDir = "../migrations"
 
-// newTestDB creates an empty database with the reviews table and returns a
+// newTestDB creates a database with every migration applied and returns a
 // pool configured like production.
 func newTestDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db := newEmptyDB(t)
+	for _, file := range migrationFiles(t) {
+		applyMigration(t, db, file)
+	}
+	return db
+}
+
+// newEmptyDB creates a throwaway database with no tables.
+func newEmptyDB(t *testing.T) *sql.DB {
 	t.Helper()
 	dsn := os.Getenv("REVIEW_TEST_MYSQL_DSN")
 	if dsn == "" {
@@ -75,17 +87,36 @@ func newTestDB(t *testing.T) *sql.DB {
 		}
 	})
 
-	if _, err := db.Exec(upMigration(t)); err != nil {
-		t.Fatalf("apply migration: %v", err)
-	}
 	return db
 }
 
-// upMigration returns the goose "Up" statement of the reviews migration, so
-// the test schema is the real one.
-func upMigration(t *testing.T) string {
+// migrationFiles lists the migrations in the order goose applies them.
+func migrationFiles(t *testing.T) []string {
 	t.Helper()
-	raw, err := os.ReadFile(migrationFile)
+	files, err := filepath.Glob(filepath.Join(migrationsDir, "*.sql"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("find migrations: %v (found %d)", err, len(files))
+	}
+	sort.Strings(files)
+	return files
+}
+
+// applyMigration runs a migration's Up statements one by one, as goose does,
+// so the test schema is the real one.
+func applyMigration(t *testing.T, db *sql.DB, file string) {
+	t.Helper()
+	for _, stmt := range upStatements(t, file) {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("apply migration %s: %v", file, err)
+		}
+	}
+}
+
+// upStatements returns the statements of a migration's goose Up section: each
+// StatementBegin/End block is one statement.
+func upStatements(t *testing.T, file string) []string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Clean(file)) // a file from migrationsDir
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,13 +124,26 @@ func upMigration(t *testing.T) string {
 	if !found {
 		t.Fatal("migration has no Down section")
 	}
-	var lines []string
+	var stmts []string
+	var current []string
+	inBlock := false
 	for _, line := range strings.Split(up, "\n") {
-		if !strings.HasPrefix(strings.TrimSpace(line), "-- +goose") {
-			lines = append(lines, line)
+		switch strings.TrimSpace(line) {
+		case "-- +goose StatementBegin":
+			inBlock, current = true, nil
+		case "-- +goose StatementEnd":
+			inBlock = false
+			stmts = append(stmts, strings.TrimSpace(strings.Join(current, "\n")))
+		default:
+			if inBlock {
+				current = append(current, line)
+			}
 		}
 	}
-	return strings.TrimSpace(strings.Join(lines, "\n"))
+	if len(stmts) == 0 {
+		t.Fatalf("migration %s has no StatementBegin/End blocks", file)
+	}
+	return stmts
 }
 
 const (
@@ -161,7 +205,7 @@ func TestRoutesAgainstMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	internalToken := strings.Repeat("i", servicetoken.MinLength)
-	app := router.SetupRouter(internalToken, router.NewReviewRouter(controllers.NewReviewController(services.NewReviewService(r))))
+	app := router.SetupRouter(internalToken, router.NewReviewRouter(controllers.NewReviewController(services.NewReviewService(r, nil))))
 	target := fmt.Sprintf("/reviews/%d", review.Id)
 
 	send := func(method string, user int64, body string) int {
@@ -190,5 +234,86 @@ func TestRoutesAgainstMySQL(t *testing.T) {
 	}
 	if code := send(http.MethodDelete, author, ""); code != http.StatusNotFound {
 		t.Fatalf("second DELETE: %d, want 404", code)
+	}
+}
+
+func TestRepositoryAllowsOneReviewPerBooking(t *testing.T) {
+	db := newTestDB(t)
+	r := repo.NewReviewRepository(db)
+	if _, err := r.Create(author, 3, 4, "nice", 4); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := r.Create(author, 3, 4, "again", 5)
+	if !errors.Is(err, repo.ErrBookingAlreadyReviewed) {
+		t.Fatalf("second review of booking 3: err = %v, want ErrBookingAlreadyReviewed", err)
+	}
+	if _, err := r.Create(author, 9, 4, "another stay", 5); err != nil {
+		t.Fatalf("review of a different booking: %v", err)
+	}
+}
+
+// An existing database may hold several reviews of one booking, live and
+// deleted. The migration keeps one per booking, archives the rest, and adds the
+// unique index; the review service can then start.
+func TestUniqueReviewMigrationReconcilesExistingDuplicates(t *testing.T) {
+	db := newEmptyDB(t)
+	files := migrationFiles(t)
+	applyMigration(t, db, files[0]) // the schema before the unique index
+
+	seed := []struct {
+		id, booking int64
+		deleted     bool
+	}{
+		{1, 3, true},  // booking 3: deleted first review...
+		{2, 3, false}, // ...then a live one, which is kept
+		{3, 3, false},
+		{4, 5, true}, // booking 5: all deleted, the earliest is kept
+		{5, 5, true},
+		{6, 9, false}, // booking 9: one review, untouched
+	}
+	for _, r := range seed {
+		deleted := sql.NullTime{Time: time.Now(), Valid: r.deleted}
+		if _, err := db.Exec("INSERT INTO reviews (id, user_id, booking_id, hotel_id, comment, rating, deleted_at) VALUES (?, 7, ?, 4, 'x', 4, ?)",
+			r.id, r.booking, deleted); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, file := range files[1:] {
+		applyMigration(t, db, file)
+	}
+
+	ids := func(query string) []int64 {
+		rows, err := db.Query(query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if err := rows.Close(); err != nil {
+				t.Errorf("close rows: %v", err)
+			}
+		}()
+		var out []int64
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, id)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got := fmt.Sprint(ids("SELECT id FROM reviews ORDER BY id")); got != "[2 4 6]" {
+		t.Fatalf("kept reviews %s, want [2 4 6]", got)
+	}
+	if got := fmt.Sprint(ids("SELECT id FROM reviews_duplicate_archive ORDER BY id")); got != "[1 3 5]" {
+		t.Fatalf("archived reviews %s, want [1 3 5]", got)
+	}
+	if _, err := repo.NewReviewRepository(db).Create(author, 3, 4, "again", 5); !errors.Is(err, repo.ErrBookingAlreadyReviewed) {
+		t.Fatalf("new review of booking 3 after the migration: err = %v, want ErrBookingAlreadyReviewed", err)
 	}
 }

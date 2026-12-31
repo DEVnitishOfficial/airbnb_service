@@ -33,13 +33,13 @@
 
     <pre>
     (i). if you remember in the BookingService while we are creating a new booking then before creating a new booking first we check the room availability, by passing roomCategoryId and a specific date range. 
-                if rooms are available as per given roomCategoryId and date range where bookingId is null in the room table then we return those date range rooms from the HotelService and then booking creation completed.
+                Each rooms row is one category's inventory on one date: total_count rooms, available_count still free. HotelService returns the rows in the date range that still have a room left (available_count > 0), and BookingService picks one per night.
     </pre>
 
 2. *updateBookingId in Rooms table*
     <pre>
-            In the booking creation when booking creation becomes successful after that to book that room so that no other user can book it we update the bookingId inside the room table by making an api calls from bookingService to HotelService.
-                            So here updateBookingId is nothing but that's exposed api who receive the request and update bookingId in the rooms table.
+            After BookingService creates the booking, it asks HotelService to hold one room on each night. In one transaction HotelService lowers available_count by one on each night that still has a room (so it can never oversell) and records the holds in room_bookings. If any night is sold out, nothing changes and it answers 409.
+                            Release gives back exactly the nights in room_bookings and deletes them, so releasing twice frees nothing extra.
     </pre>
 
 ### 3. Release occupied unConfirm booking/ghost bookings
@@ -49,7 +49,7 @@
             When we create new bookings then we are not confirming the booking in the same transaction, booking and confirmation happens in two transaction that why here we got this type of problem.
 
                                     Problem : The problem is when user creates the bookings
-        but not confirmed that booking, since while create booking we update the bookingId inside the rooms table so that rooms is now not available for others because when we search rooms availability in the query we find where bookingId is null but here there is booking id so it will not come in the available rooms category.
+        but not confirmed that booking, since while create booking we hold a room on each night (available_count goes down), so that room is not available for others until the booking is released.
 
 
         Solution : 

@@ -14,7 +14,8 @@ export const RoomGenerationJobSchema = z.object({
   startDate: z.string().datetime(),
   endDate: z.string().datetime(),
   priceOverride: z.number().positive().optional(),
-  batchSize: z.number().positive().default(100),
+  // Whole days: a fraction would not advance the date and the job would never finish
+  batchSize: z.number().int().positive().default(100),
 });
 
 export type RoomGenerationJob = z.infer<typeof RoomGenerationJobSchema>;

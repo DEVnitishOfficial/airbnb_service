@@ -1,6 +1,7 @@
 package router
 
 import (
+	clients "ReviewService/client"
 	"ReviewService/controllers"
 	db "ReviewService/db/repositories"
 	"ReviewService/models"
@@ -12,6 +13,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeRepo is an in-memory ReviewRepository with the same owner rules as the
@@ -67,6 +69,27 @@ func (f *fakeRepo) GetByUserId(int64) ([]*models.Review, error)    { return nil,
 func (f *fakeRepo) GetByHotelId(int64) ([]*models.Review, error)   { return nil, nil }
 func (f *fakeRepo) GetByBookingId(int64) ([]*models.Review, error) { return nil, nil }
 
+// fakeBookings answers like BookingService's internal booking route.
+type fakeBookings map[int64]*clients.Booking
+
+func (f fakeBookings) GetBooking(_ context.Context, id int64) (*clients.Booking, error) {
+	b, ok := f[id]
+	if !ok {
+		return nil, clients.ErrBookingNotFound
+	}
+	return b, nil
+}
+
+// Bookings of user 7 at hotel 4: 3 and 5 are finished stays, 6 is still pending.
+func testBookings() fakeBookings {
+	past := time.Now().Add(-48 * time.Hour)
+	return fakeBookings{
+		3: {ID: 3, UserID: 7, HotelID: 4, Status: "CONFIRMED", CheckOutDate: past},
+		5: {ID: 5, UserID: 7, HotelID: 4, Status: "COMPLETED", CheckOutDate: past},
+		6: {ID: 6, UserID: 7, HotelID: 4, Status: "PENDING", CheckOutDate: past},
+	}
+}
+
 var testInternalToken = strings.Repeat("i", servicetoken.MinLength)
 
 const (
@@ -78,7 +101,7 @@ const (
 // with review 1 written by user 7.
 func newApp() (http.Handler, *fakeRepo) {
 	repo := newFakeRepo(&models.Review{Id: 1, UserId: 7, BookingId: 3, HotelId: 4, Comment: "nice", Rating: 4})
-	rc := controllers.NewReviewController(services.NewReviewService(repo))
+	rc := controllers.NewReviewController(services.NewReviewService(repo, testBookings()))
 	return SetupRouter(testInternalToken, NewReviewRouter(rc)), repo
 }
 
@@ -207,5 +230,42 @@ func TestPingStaysOpen(t *testing.T) {
 	app.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ping", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /ping without the token: %d, want 200", rec.Code)
+	}
+}
+
+func TestCreateChecksTheBookingFirst(t *testing.T) {
+	cases := []struct {
+		name, user, body string
+		want             int
+	}{
+		{"own finished stay", author, `{"booking_id": 5, "hotel_id": 4, "comment": "great", "rating": 5}`, http.StatusCreated},
+		{"unknown booking", author, `{"booking_id": 99, "hotel_id": 4, "comment": "great", "rating": 5}`, http.StatusNotFound},
+		{"someone else's booking", stranger, `{"booking_id": 5, "hotel_id": 4, "comment": "great", "rating": 5}`, http.StatusForbidden},
+		{"another hotel", author, `{"booking_id": 5, "hotel_id": 8, "comment": "great", "rating": 5}`, http.StatusBadRequest},
+		{"pending booking", author, `{"booking_id": 6, "hotel_id": 4, "comment": "great", "rating": 5}`, http.StatusConflict},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			app, _ := newApp()
+			rec := send(app, http.MethodPost, "/reviews", c.user, c.body)
+			if rec.Code != c.want {
+				t.Fatalf("status = %d, want %d; body %s", rec.Code, c.want, rec.Body)
+			}
+		})
+	}
+}
+
+func TestCreateRejectsAnOutOfRangeBookingIdWithoutALookup(t *testing.T) {
+	for _, id := range []string{"-5", "0", "2147483648"} {
+		app, repo := newApp()
+		before := len(repo.reviews)
+		body := `{"booking_id": ` + id + `, "hotel_id": 4, "comment": "great", "rating": 5}`
+		rec := send(app, http.MethodPost, "/reviews", author, body)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("booking_id %s: status = %d, want 400; body %s", id, rec.Code, rec.Body)
+		}
+		if len(repo.reviews) != before {
+			t.Fatalf("booking_id %s: a review was saved", id)
+		}
 	}
 }

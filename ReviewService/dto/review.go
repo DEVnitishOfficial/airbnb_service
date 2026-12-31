@@ -2,9 +2,11 @@ package dto
 
 type CreateReviewRequestDTO struct {
 	// UserId comes from the gateway's X-User-ID header, never from the body.
-	UserId    int64  `json:"-"`
-	BookingId int64  `json:"booking_id" validate:"required"`
-	HotelId   int64  `json:"hotel_id" validate:"required"`
+	UserId int64 `json:"-"`
+	// Positive and within BookingService's INT ids, so a bad id is a 400 here
+	// rather than a failed lookup
+	BookingId int64  `json:"booking_id" validate:"required,min=1,max=2147483647"`
+	HotelId   int64  `json:"hotel_id" validate:"required,min=1,max=2147483647"`
 	Comment   string `json:"comment" validate:"required,min=1,max=1000"`
 	Rating    int    `json:"rating" validate:"required,min=1,max=5"`
 }

@@ -76,6 +76,7 @@ func (b *backend) last() *http.Request {
 type fixture struct {
 	gateway    http.Handler
 	hotel      *backend
+	booking    *backend
 	userToken  string
 	adminToken string
 }
@@ -106,10 +107,19 @@ func newFixture(t *testing.T) *fixture {
 	}
 	services[0].Target = server.URL
 
+	booking := &backend{}
+	bookingServer := httptest.NewServer(booking)
+	t.Cleanup(bookingServer.Close)
+	if services[1].Prefix != "/bookingService" {
+		t.Fatalf("expected booking service second, got %s", services[1].Prefix)
+	}
+	services[1].Target = bookingServer.URL
+
 	auth := middlewares.NewAuthenticator(tokens, rolesByUser{})
 	return &fixture{
 		gateway:    NewGatewayRouter(auth, services, internalToken),
 		hotel:      hotel,
+		booking:    booking,
 		userToken:  userToken,
 		adminToken: adminToken,
 	}
@@ -162,8 +172,13 @@ func TestInternalRoutesAreNotExposed(t *testing.T) {
 			t.Errorf("%s %s as admin: status %d, want 404", rt.method, rt.path, code)
 		}
 	}
-	if n := f.hotel.count(); n != 0 {
-		t.Fatalf("backend was called %d times, want 0", n)
+	// BookingService lets other services read a booking (ReviewService checks a
+	// review is for the reviewer's own stay); no end user may.
+	if code := f.send(http.MethodGet, "/bookingService/api/v1/internal/bookings/2", f.adminToken); code != http.StatusNotFound {
+		t.Errorf("GET internal booking as admin: status %d, want 404", code)
+	}
+	if n := f.hotel.count() + f.booking.count(); n != 0 {
+		t.Fatalf("backends were called %d times, want 0", n)
 	}
 }
 
