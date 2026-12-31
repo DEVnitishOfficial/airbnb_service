@@ -81,6 +81,12 @@ func (userOnlyRoles) HasAllRoles(_ int64, roles []string) (bool, error) {
 // every request in these tests must be stopped before it reaches a handler.
 func newTestRouter(t *testing.T) (*chi.Mux, string) {
 	t.Helper()
+	return newTestRouterWithCORS(t, nil)
+}
+
+// newTestRouterWithCORS is newTestRouter with the given browser origins allowed.
+func newTestRouterWithCORS(t *testing.T, origins []string) (*chi.Mux, string) {
+	t.Helper()
 	tokens, err := token.NewManager(strings.Repeat("k", token.MinSecretLength), time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +96,7 @@ func newTestRouter(t *testing.T) (*chi.Mux, string) {
 		t.Fatal(err)
 	}
 	auth := middlewares.NewAuthenticator(tokens, userOnlyRoles{})
-	mux := SetUpRouter(auth, "", gateway.DefaultServices(gateway.Upstreams{Hotel: gateway.DefaultHotelURL, Booking: gateway.DefaultBookingURL, Review: gateway.DefaultReviewURL}),
+	mux := SetUpRouter(middlewares.NewCORS(origins), auth, "", gateway.DefaultServices(gateway.Upstreams{Hotel: gateway.DefaultHotelURL, Booking: gateway.DefaultBookingURL, Review: gateway.DefaultReviewURL}),
 		NewUserRouter(*controllers.NewUserController(nil), auth),
 		NewRoleRouter(*controllers.NewRoleController(nil), auth),
 		NewPermissionRouter(*controllers.NewPermissionController(nil), auth),
@@ -185,5 +191,44 @@ func TestSelfOrAdminRoutesRejectOtherUsers(t *testing.T) {
 		if code := send(mux, method, path, userToken); code != http.StatusForbidden {
 			t.Errorf("%s as user %d: %s, want 403", path, signedInUserID, describe(code))
 		}
+	}
+}
+
+// Preflights run before the rate limiter: a browser sends one before most
+// calls, so they must not use up the client's budget, and a 429 must still
+// carry CORS headers or the frontend can't read it.
+func TestCORSRunsBeforeTheRateLimiter(t *testing.T) {
+	const origin = "https://app.example.com"
+	mux, _ := newTestRouterWithCORS(t, []string{origin})
+
+	request := func(method string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "/ping", nil)
+		req.RemoteAddr = "192.0.2.77:1234" // one client for the whole test
+		req.Header.Set("Origin", origin)
+		if method == http.MethodOptions {
+			req.Header.Set("Access-Control-Request-Method", http.MethodGet)
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+
+	for i := 0; i < 20; i++ {
+		if rec := request(http.MethodOptions); rec.Code == http.StatusTooManyRequests {
+			t.Fatalf("preflight %d was rate limited", i+1)
+		}
+	}
+
+	var limited *httptest.ResponseRecorder
+	for i := 0; i < 20 && limited == nil; i++ {
+		if rec := request(http.MethodGet); rec.Code == http.StatusTooManyRequests {
+			limited = rec
+		}
+	}
+	if limited == nil {
+		t.Fatal("expected the rate limiter to answer 429 eventually")
+	}
+	if got := limited.Header().Get("Access-Control-Allow-Origin"); got != origin {
+		t.Errorf("429 Allow-Origin %q, want %q", got, origin)
 	}
 }

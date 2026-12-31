@@ -5,6 +5,7 @@ import (
 	"AuthInGo/gateway"
 	"AuthInGo/middlewares"
 	"AuthInGo/utils"
+	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -15,10 +16,14 @@ type Router interface {
 }
 
 // here *chi.Mux is the return type of the chi router
-func SetUpRouter(auth *middlewares.Authenticator, internalToken string, services []gateway.Service, UserRouter Router, RoleRouter Router, PermissionRouter Router, RolePermissionRouter Router, UserRoleRouter Router) *chi.Mux {
+// cors answers browser preflights and adds CORS headers; build it with
+// middlewares.CORSFromEnv. It runs before the rate limiter, so preflights do not
+// use up a client's request budget, and 429 answers still carry CORS headers.
+func SetUpRouter(cors func(http.Handler) http.Handler, auth *middlewares.Authenticator, internalToken string, services []gateway.Service, UserRouter Router, RoleRouter Router, PermissionRouter Router, RolePermissionRouter Router, UserRoleRouter Router) *chi.Mux {
 	chiRouter := chi.NewRouter()
 
 	chiRouter.Use(middleware.Logger)
+	chiRouter.Use(cors)
 	// chiRouter.Use(middlewares.UserLoginRequestValidator)
 
 	chiRouter.Use(middlewares.RateLimitMiddleware)

@@ -179,6 +179,8 @@ Each service has a fixed default port, so they can all run on one machine. Every
 | Booking Service | 3005 | Hotel | `HOTEL_SERVICE_URL` |
 | Review Service | 8081 | Hotel, Gateway (user details) | `HOTEL_SERVICE_URL`, `AUTH_SERVICE_URL` |
 
+A browser frontend on another origin (for example `http://localhost:5173`) can call the gateway only if that origin is listed in the gateway's `CORS_ALLOWED_ORIGINS`, comma separated. Each entry must be a plain origin (`scheme://host[:port]`); `*` is refused, and `http://` is accepted only for `localhost`. A malformed entry stops the gateway at startup. Unset, the gateway sends no CORS headers.
+
 ## **9. Run the whole backend with Docker**
 
 ```sh
