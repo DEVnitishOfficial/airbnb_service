@@ -239,3 +239,32 @@ func TestCORSRunsBeforeTheRateLimiter(t *testing.T) {
 		t.Errorf("429 Allow-Origin %q, want %q", got, origin)
 	}
 }
+
+// Probes sit outside the rate limiter: Docker polls /ready from one address,
+// and a low client limit must not make a healthy gateway look unhealthy.
+func TestProbesAreNotRateLimited(t *testing.T) {
+	mux, _ := newTestRouterWithCORS(t, nil, 2)
+
+	request := func(path string) int {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.RemoteAddr = "192.0.2.88:1234" // one client for the whole test
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	limited := false
+	for i := 0; i < 10 && !limited; i++ {
+		limited = request("/ping") == http.StatusTooManyRequests
+	}
+	if !limited {
+		t.Fatal("expected /ping to be rate limited after the budget ran out")
+	}
+	for _, path := range []string{"/health", "/ready"} {
+		for i := 0; i < 10; i++ {
+			if code := request(path); code != http.StatusOK {
+				t.Fatalf("%s call %d: status %d, want 200", path, i+1, code)
+			}
+		}
+	}
+}
