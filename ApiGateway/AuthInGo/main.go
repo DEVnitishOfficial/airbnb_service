@@ -14,9 +14,8 @@ import (
 )
 
 func main() {
-	logging.Setup() // JSON logs; LOG_LEVEL picks the level
-
-	config.Load() // Load environment variables from .env file
+	config.Load()   // Load environment variables from .env file
+	logging.Setup() // JSON logs; after Load, so a LOG_LEVEL in .env counts
 
 	// creating a config object
 	cfg := app.NewConfig(":3000") // default port; PORT in .env overrides it

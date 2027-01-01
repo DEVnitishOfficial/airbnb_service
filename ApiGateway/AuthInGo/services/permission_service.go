@@ -59,7 +59,7 @@ func (p *PermissionServiceImpl) GetAllPermissionsService() ([]*models.Permission
 	allPermission, error := p.permissionRepository.GetAllPermissions()
 
 	if error != nil {
-		slog.Debug("Got error while fetching permission from service layer")
+		slog.Error("fetching permissions failed", "err", error)
 		return nil, error
 	}
 	slog.Debug("All permissions fetched successfully", "value", allPermission)
@@ -71,7 +71,7 @@ func (p *PermissionServiceImpl) CreatePermissionService(name string, description
 	createdPermission, error := p.permissionRepository.CreatePermission(name, description, resource, action)
 
 	if error != nil {
-		slog.Debug("Got error while creating permission form service layer")
+		slog.Error("creating permission failed", "err", error)
 		return nil, error
 	}
 
@@ -84,7 +84,7 @@ func (p *PermissionServiceImpl) UpdatePermissionByIdService(id int64, name strin
 	updatedPermission, error := p.permissionRepository.UpdatePermissionById(id, name, description, resource, action)
 
 	if error != nil {
-		slog.Debug("Got error while updating permission from service layer")
+		slog.Error("updating permission failed", "id", id, "err", error)
 		return nil, error
 	}
 

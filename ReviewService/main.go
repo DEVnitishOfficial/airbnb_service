@@ -11,8 +11,8 @@ import (
 )
 
 func main() {
-	logging.Setup() // JSON logs; LOG_LEVEL picks the level
 	config.Load()
+	logging.Setup() // JSON logs; after Load, so a LOG_LEVEL in .env counts
 	cfg := app.NewConfig()
 
 	// Docker's healthcheck: the runtime image has no shell or curl

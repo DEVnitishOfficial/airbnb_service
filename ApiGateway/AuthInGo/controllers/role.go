@@ -27,8 +27,6 @@ func (rc *RoleController) GetRoleByIdController(w http.ResponseWriter, r *http.R
 
 	roleIdStr := chi.URLParam(r, "id")
 
-	slog.Debug("userId from the context or query param", "value", roleIdStr)
-
 	if roleIdStr == "" {
 		utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Role ID is required", fmt.Errorf("role ID is required"))
 		return
@@ -85,7 +83,6 @@ func (rc *RoleController) GetAllRolesController(w http.ResponseWriter, r *http.R
 func (rc *RoleController) CreateRoleController(w http.ResponseWriter, r *http.Request) {
 	slog.Debug("CreateRole is called in the controller layer")
 	payload := r.Context().Value("payload").(dto.CreateRoleRequestDto)
-	slog.Debug("Payload received in the controller layer", "value", payload)
 	role, err := rc.roleService.CreateRoleService(payload.RoleName, payload.Description)
 	if err != nil {
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to create role", err)

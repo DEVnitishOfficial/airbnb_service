@@ -112,7 +112,7 @@ func (uc *UserController) CreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		// Database details stay in the logs, not in the response
-		slog.Error("Failed to create user", "err", err)
+		slog.ErrorContext(r.Context(), "Failed to create user", "err", err)
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to create user", errors.New("internal error"))
 		return
 	}
@@ -132,7 +132,7 @@ func (uc *UserController) LoginUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		slog.Error("Failed to login user", "err", err)
+		slog.ErrorContext(r.Context(), "Failed to login user", "err", err)
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to login user", errors.New("internal error"))
 		return
 	}
@@ -148,8 +148,6 @@ func (uc *UserController) GetBulkUserInfoByIdsController(w http.ResponseWriter, 
 	// Extract user IDs from the request body (as JSON array)
 	var userIds []int64
 	err := utils.ReadJSONBody(r, &userIds)
-
-	slog.Debug("User IDs received in controller", "value", userIds)
 
 	if err != nil {
 		utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Invalid request payload", err)

@@ -120,7 +120,7 @@ func (p *PermissionRepositoryImpl) UpdatePermissionById(id int64, name string, d
 	query := "UPDATE permissions SET name = ?, description = ?, resource = ?, action = ? WHERE id = ?"
 	result, err := p.db.Exec(query, name, description, resource, action, id)
 	if err != nil {
-		slog.Debug("Got error while executing update command Exec")
+		slog.Error("updating permission failed", "id", id, "err", err)
 		return nil, err
 	}
 	rowsAffected, err := result.RowsAffected()

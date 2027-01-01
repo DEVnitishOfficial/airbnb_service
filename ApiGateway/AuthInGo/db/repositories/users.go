@@ -267,7 +267,6 @@ func (u *UserRepositoryImpl) GetByEmail(email string) (*models.User, error) {
 
 // Get userInfo by ID in bulk for ReviewService
 func (u *UserRepositoryImpl) GetBulkUserInfoByIds(ids []int64) (map[int64]*models.User, error) {
-	slog.Debug("Fetching users in UserRepository by IDs", "value", ids)
 	if len(ids) == 0 {
 		return map[int64]*models.User{}, nil
 	}

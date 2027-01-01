@@ -124,8 +124,6 @@ func (u *UserRoleRepositoryImpl) HasAllRoles(userId int64, roleNames []string) (
 		return true, nil // If no roles are specified, return true
 	}
 
-	slog.Debug("roleNames in repository layer", "value", roleNames)
-
 	// 1. Construct the placeholders for the IN clause
 	// e.g., if len(roleNames) is 3, this creates "?,?,?"
 	placeholders := make([]string, len(roleNames))

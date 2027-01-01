@@ -3,6 +3,8 @@ package utils
 import (
 	"encoding/json"
 	"net/http"
+
+	"ReviewService/logging"
 )
 
 // Every service answers in one envelope:
@@ -66,11 +68,15 @@ func WriteJsonSuccessResponse(w http.ResponseWriter, statusCode int, message str
 
 // WriteJsonErrorResponse answers with the error envelope. err's text goes to
 // the client as details only for a 4xx (the client's mistake); a 5xx says
-// nothing about the server's internals.
+// nothing about the server's internals; its cause goes to the request's
+// access log line instead.
 func WriteJsonErrorResponse(w http.ResponseWriter, statusCode int, message string, err error) {
 	body := ErrorBody{Code: ErrorCode(statusCode)}
 	if err != nil && statusCode < 500 {
 		body.Details = err.Error()
+	}
+	if statusCode >= 500 {
+		logging.RecordError(w, err)
 	}
 	writeJSON(w, statusCode, ErrorResponse{Success: false, Message: message, Error: body})
 }

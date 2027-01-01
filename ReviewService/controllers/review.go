@@ -73,8 +73,6 @@ func (rc *ReviewController) CreateReview(w http.ResponseWriter, r *http.Request)
 	// The author is whoever the gateway authenticated, whatever the body says.
 	payload.UserId = userID
 
-	slog.Debug("Payload received", "value", payload)
-
 	review, err := rc.ReviewService.CreateReview(r.Context(), &payload)
 
 	if err != nil {
@@ -102,8 +100,6 @@ func (rc *ReviewController) UpdateReview(w http.ResponseWriter, r *http.Request)
 	}
 
 	payload := r.Context().Value("payload").(dto.UpdateReviewRequestDTO)
-
-	slog.Debug("Payload received", "value", payload)
 
 	review, err := rc.ReviewService.UpdateReview(r.Context(), reviewId, userID, &payload)
 

@@ -3,6 +3,7 @@ package logging
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -14,7 +15,7 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
 	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	slog.SetDefault(slog.New(contextHandler{slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})}))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	return &buf
 }
@@ -63,4 +64,47 @@ func TestForwardSetsTheIDOnAnOutgoingCall(t *testing.T) {
 	if out.Header.Get(CorrelationHeader) != "abc-123-def" {
 		t.Fatalf("outgoing header %q", out.Header.Get(CorrelationHeader))
 	}
+}
+
+func logLines(t *testing.T, buf *bytes.Buffer) []map[string]any {
+	t.Helper()
+	var lines []map[string]any
+	for _, raw := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+		var line map[string]any
+		if err := json.Unmarshal([]byte(raw), &line); err != nil {
+			t.Fatalf("log line is not JSON: %q", raw)
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+func TestAFailedRequestLogsItsCauseWithTheID(t *testing.T) {
+	logs := captureLog(t)
+	h := Correlation(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		slog.ErrorContext(r.Context(), "update failed", "err", "deadlock")
+		RecordError(w, errors.New("db: deadlock\nforged line"))
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	req := httptest.NewRequest(http.MethodPut, "/permissions/1", nil)
+	req.Header.Set(CorrelationHeader, "trace-0001")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+
+	lines := logLines(t, logs)
+	if len(lines) != 2 {
+		t.Fatalf("want 2 log lines, got %d: %s", len(lines), logs)
+	}
+	for _, line := range lines {
+		if line["correlationId"] != "trace-0001" {
+			t.Errorf("line without the correlation id: %v", line)
+		}
+	}
+	access := lines[1]
+	if access["level"] != "ERROR" || access["err"] != "db: deadlockforged line" {
+		t.Fatalf("access line %v", access)
+	}
+}
+
+func TestRecordErrorIgnoresAPlainWriter(t *testing.T) {
+	RecordError(httptest.NewRecorder(), errors.New("boom")) // must not panic
 }

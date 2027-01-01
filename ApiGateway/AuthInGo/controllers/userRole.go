@@ -26,8 +26,6 @@ func (urc *UserRoleController) GetUserRolesController(w http.ResponseWriter, r *
 
 	userRoleId := chi.URLParam(r, "id")
 
-	slog.Debug("userRoleId from URL param", "value", userRoleId)
-
 	if userRoleId == "" {
 		slog.Debug("User Role ID is required")
 		utils.WriteError(w, http.StatusBadRequest, "User Role ID is required")
@@ -36,14 +34,14 @@ func (urc *UserRoleController) GetUserRolesController(w http.ResponseWriter, r *
 
 	userRoleIdInt, err := strconv.ParseInt(userRoleId, 10, 64)
 	if err != nil {
-		slog.Error("Invalid user role ID", "err", err)
+		slog.ErrorContext(r.Context(), "Invalid user role ID", "err", err)
 		utils.WriteError(w, http.StatusBadRequest, "Invalid user role ID")
 		return
 	}
 
 	userRoles, err := urc.UserRoleService.GetUserRoleService(userRoleIdInt)
 	if err != nil {
-		slog.Error("Got error while fetching user roles from controller layer", "err", err)
+		slog.ErrorContext(r.Context(), "Got error while fetching user roles from controller layer", "err", err)
 		utils.WriteError(w, http.StatusInternalServerError, "Failed to fetch user roles")
 		return
 	}
@@ -63,7 +61,7 @@ func (urc *UserRoleController) GetAllUserAndTheirRolesController(w http.Response
 
 	userRoles, err := urc.UserRoleService.GetAllUserAndTheirRolesService()
 	if err != nil {
-		slog.Error("Got error while fetching all users and their roles from controller layer", "err", err)
+		slog.ErrorContext(r.Context(), "Got error while fetching all users and their roles from controller layer", "err", err)
 		utils.WriteError(w, http.StatusInternalServerError, "Failed to fetch all users and their roles")
 		return
 	}
@@ -105,7 +103,7 @@ func (urc *UserRoleController) AssignRoleToUserController(w http.ResponseWriter,
 
 	assignedRole, err := urc.UserRoleService.AssignRoleToUserService(userIdInt, roleIdInt)
 	if err != nil {
-		slog.Error("Got error while assigning role to user from controller layer", "err", err)
+		slog.ErrorContext(r.Context(), "Got error while assigning role to user from controller layer", "err", err)
 		utils.WriteError(w, http.StatusInternalServerError, "Failed to assign role to user")
 		return
 	}
@@ -147,7 +145,7 @@ func (urc *UserRoleController) RemoveRoleFromUserController(w http.ResponseWrite
 
 	err = urc.UserRoleService.RemoveRoleFromUserService(userIdInt, roleIdInt)
 	if err != nil {
-		slog.Error("Got error while removing role from user from controller layer", "err", err)
+		slog.ErrorContext(r.Context(), "Got error while removing role from user from controller layer", "err", err)
 		utils.WriteError(w, http.StatusInternalServerError, "Failed to remove role from user")
 		return
 	}
@@ -160,8 +158,6 @@ func (urc *UserRoleController) HasRoleController(w http.ResponseWriter, r *http.
 	slog.Debug("HasRoleController called in controller layer")
 	userId := chi.URLParam(r, "userId")
 
-	slog.Debug("userId from URL param", "value", userId)
-
 	if userId == "" {
 		slog.Debug("User ID is required")
 		utils.WriteError(w, http.StatusBadRequest, "User ID is required")
@@ -170,14 +166,12 @@ func (urc *UserRoleController) HasRoleController(w http.ResponseWriter, r *http.
 
 	userIdInt, err := strconv.ParseInt(userId, 10, 64)
 	if err != nil {
-		slog.Error("Invalid user ID", "err", err)
+		slog.ErrorContext(r.Context(), "Invalid user ID", "err", err)
 		utils.WriteError(w, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
 
 	roleName := chi.URLParam(r, "roleName")
-
-	slog.Debug("roleName from URL param", "value", roleName)
 
 	if roleName == "" {
 		slog.Debug("Role name is required")
@@ -187,7 +181,7 @@ func (urc *UserRoleController) HasRoleController(w http.ResponseWriter, r *http.
 
 	hasRole, err := urc.UserRoleService.HasRoleService(userIdInt, roleName)
 	if err != nil {
-		slog.Error("Got error while checking user role from controller layer", "err", err)
+		slog.ErrorContext(r.Context(), "Got error while checking user role from controller layer", "err", err)
 		utils.WriteError(w, http.StatusInternalServerError, "Failed to check user role")
 		return
 	}
@@ -206,8 +200,6 @@ func (urc *UserRoleController) HasAllRolesController(w http.ResponseWriter, r *h
 	slog.Debug("HasAllRolesController called in controller layer")
 	userId := chi.URLParam(r, "userId")
 
-	slog.Debug("userId from URL param", "value", userId)
-
 	if userId == "" {
 		slog.Debug("User ID is required")
 		utils.WriteError(w, http.StatusBadRequest, "User ID is required")
@@ -216,14 +208,12 @@ func (urc *UserRoleController) HasAllRolesController(w http.ResponseWriter, r *h
 
 	userIdInt, err := strconv.ParseInt(userId, 10, 64)
 	if err != nil {
-		slog.Error("Invalid user ID", "err", err)
+		slog.ErrorContext(r.Context(), "Invalid user ID", "err", err)
 		utils.WriteError(w, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
 
 	roleNames := r.URL.Query()["roleName"]
-
-	slog.Debug("roleNames from query param", "value", roleNames)
 
 	if len(roleNames) == 0 {
 		slog.Debug("Role names are required")
@@ -233,7 +223,7 @@ func (urc *UserRoleController) HasAllRolesController(w http.ResponseWriter, r *h
 
 	hasAllRoles, err := urc.UserRoleService.HasAllRolesService(userIdInt, roleNames)
 	if err != nil {
-		slog.Error("Got error while checking user roles from controller layer", "err", err)
+		slog.ErrorContext(r.Context(), "Got error while checking user roles from controller layer", "err", err)
 		utils.WriteError(w, http.StatusInternalServerError, "Failed to check user roles")
 		return
 	}
@@ -252,8 +242,6 @@ func (urc *UserRoleController) HasAnyRoleController(w http.ResponseWriter, r *ht
 	slog.Debug("HasAnyRoleController called in controller layer")
 	userIdStr := chi.URLParam(r, "userId")
 
-	slog.Debug("userId from URL param", "value", userIdStr)
-
 	if userIdStr == "" {
 		slog.Debug("User ID is required")
 		utils.WriteError(w, http.StatusBadRequest, "User ID is required")
@@ -262,14 +250,12 @@ func (urc *UserRoleController) HasAnyRoleController(w http.ResponseWriter, r *ht
 
 	userIdInt, err := strconv.ParseInt(userIdStr, 10, 64)
 	if err != nil {
-		slog.Error("Invalid user ID", "err", err)
+		slog.ErrorContext(r.Context(), "Invalid user ID", "err", err)
 		utils.WriteError(w, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
 
 	roleNames := r.URL.Query()["roleName"]
-
-	slog.Debug("roleNames from query param", "value", roleNames)
 
 	if len(roleNames) == 0 {
 		slog.Debug("Role names are required")
@@ -279,7 +265,7 @@ func (urc *UserRoleController) HasAnyRoleController(w http.ResponseWriter, r *ht
 
 	hasAnyRole, err := urc.UserRoleService.HasAnyRoleService(userIdInt, roleNames)
 	if err != nil {
-		slog.Error("Got error while checking user roles from controller layer", "err", err)
+		slog.ErrorContext(r.Context(), "Got error while checking user roles from controller layer", "err", err)
 		utils.WriteError(w, http.StatusInternalServerError, "Failed to check user roles")
 		return
 	}

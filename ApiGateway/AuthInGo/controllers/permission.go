@@ -27,8 +27,6 @@ func (pc *PermissionController) GetPermissionByIdController(w http.ResponseWrite
 
 	permissionIdStr := chi.URLParam(r, "id")
 
-	slog.Debug("permissionId from the query param", "value", permissionIdStr)
-
 	if permissionIdStr == "" {
 		utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Permission ID is required", fmt.Errorf("permission ID is required"))
 		return
@@ -85,7 +83,6 @@ func (pc *PermissionController) GetAllPermissionController(w http.ResponseWriter
 func (pc *PermissionController) CreatePermissionController(w http.ResponseWriter, r *http.Request) {
 	slog.Debug("CreatePermission is called in the controller layer")
 	payload := r.Context().Value("payload").(dto.CreatePermissionRequestDto)
-	slog.Debug("Payload received in the controller layer", "value", payload)
 	permission, err := pc.permissionService.CreatePermissionService(payload.PermissionName, payload.Description, payload.Resource, payload.Action)
 	if err != nil {
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to create Permission", err)

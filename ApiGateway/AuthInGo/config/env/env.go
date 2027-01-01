@@ -39,7 +39,7 @@ func GetInt(key string, fallback int) int {
 	intValue, err := strconv.Atoi(value)
 
 	if err != nil {
-		slog.Warn("env value is not an integer; using the default", "key", value, "err", err)
+		slog.Warn("env value is not an integer; using the default", "key", key, "err", err)
 		return fallback
 	}
 	return intValue
@@ -54,7 +54,7 @@ func GetBool(key string, fallback bool) bool {
 
 	boolValue, err := strconv.ParseBool(value)
 	if err != nil {
-		slog.Warn("env value is not a boolean; using the default", "key", value, "err", err)
+		slog.Warn("env value is not a boolean; using the default", "key", key, "err", err)
 		return fallback
 	}
 	return boolValue

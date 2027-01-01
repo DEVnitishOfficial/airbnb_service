@@ -27,8 +27,6 @@ func (rpc *RolePermissionController) GetRolePermissionByIdController(w http.Resp
 
 	rolePermissionId := chi.URLParam(r, "id")
 
-	slog.Debug("rolePermissionId from URL param", "value", rolePermissionId)
-
 	if rolePermissionId == "" {
 		slog.Debug("Role Permission ID is required")
 		utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Role Permission ID is required", fmt.Errorf("role permission ID is required"))
@@ -36,14 +34,14 @@ func (rpc *RolePermissionController) GetRolePermissionByIdController(w http.Resp
 
 	rolePermissionIdInt, err := strconv.ParseInt(rolePermissionId, 10, 64)
 	if err != nil {
-		slog.Error("Invalid role permission ID", "err", err)
+		slog.ErrorContext(r.Context(), "Invalid role permission ID", "err", err)
 		utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Invalid role permission ID", err)
 		return
 	}
 
 	rolePermission, err := rpc.rolePermissionService.GetRolePermissionByIdService(rolePermissionIdInt)
 	if err != nil {
-		slog.Error("Failed to fetch role permission", "err", err)
+		slog.ErrorContext(r.Context(), "Failed to fetch role permission", "err", err)
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to fetch role permission", err)
 		return
 	}
@@ -61,8 +59,6 @@ func (rpc *RolePermissionController) GetRolePermissionByRoleIdController(w http.
 
 	roleIdStr := chi.URLParam(r, "id")
 
-	slog.Debug("rolePermissionId from URL param", "value", roleIdStr)
-
 	if roleIdStr == "" {
 		slog.Debug("Role Permission ID is required")
 		utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Role Permission ID is required", fmt.Errorf("role permission ID is required"))
@@ -70,14 +66,14 @@ func (rpc *RolePermissionController) GetRolePermissionByRoleIdController(w http.
 
 	roleIdInt, err := strconv.ParseInt(roleIdStr, 10, 64)
 	if err != nil {
-		slog.Error("Invalid role permission ID", "err", err)
+		slog.ErrorContext(r.Context(), "Invalid role permission ID", "err", err)
 		utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Invalid role permission ID", err)
 		return
 	}
 
 	rolePermissions, err := rpc.rolePermissionService.GetRolePermissionByRoleIdService(roleIdInt)
 	if err != nil {
-		slog.Error("Failed to fetch role permissions by role ID", "err", err)
+		slog.ErrorContext(r.Context(), "Failed to fetch role permissions by role ID", "err", err)
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to fetch role permissions by role ID", err)
 		return
 	}
@@ -109,7 +105,7 @@ func (rpc *RolePermissionController) AddPermissionToRoleController(w http.Respon
 
 	rolePermission, err := rpc.rolePermissionService.AddPermissionToRoleService(roleIdInt, payload.PermissionId)
 	if err != nil {
-		slog.Error("Failed to add permission to role", "err", err)
+		slog.ErrorContext(r.Context(), "Failed to add permission to role", "err", err)
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to add permission to role", err)
 		return
 	}
@@ -142,7 +138,7 @@ func (rpc *RolePermissionController) RemovePermissionFromRoleController(w http.R
 	err = rpc.rolePermissionService.RemovePermissionFromRoleService(roleIdInt, payload.PermissionId)
 
 	if err != nil {
-		slog.Error("Failed to remove permission from role", "err", err)
+		slog.ErrorContext(r.Context(), "Failed to remove permission from role", "err", err)
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to remove permission from role", err)
 		return
 	}
@@ -156,7 +152,7 @@ func (rpc *RolePermissionController) GetAllRolePermissionsController(w http.Resp
 	rolePermissions, err := rpc.rolePermissionService.GetAllRolePermissionsService()
 
 	if err != nil {
-		slog.Error("Failed to fetch all role permissions", "err", err)
+		slog.ErrorContext(r.Context(), "Failed to fetch all role permissions", "err", err)
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to fetch all role permissions", err)
 		return
 	}

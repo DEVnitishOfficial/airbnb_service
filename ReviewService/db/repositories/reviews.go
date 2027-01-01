@@ -82,7 +82,7 @@ func (r *ReviewRepositoryImpl) GetByID(ctx context.Context, id int64) (*models.R
 			slog.Debug("No review found with the given ID")
 			return nil, err
 		} else {
-			slog.Error("Error scanning review", "err", err)
+			slog.ErrorContext(ctx, "Error scanning review", "err", err)
 			return nil, err
 		}
 	}
@@ -132,13 +132,13 @@ func (r *ReviewRepositoryImpl) Update(ctx context.Context, id int64, userId int6
 	result, err := r.db.ExecContext(ctx, query, comment, rating, id, userId)
 
 	if err != nil {
-		slog.Error("Error updating review", "err", err)
+		slog.ErrorContext(ctx, "Error updating review", "err", err)
 		return nil, err
 	}
 
 	rowsAffected, rowErr := result.RowsAffected()
 	if rowErr != nil {
-		slog.Error("Error getting rows affected", "err", rowErr)
+		slog.ErrorContext(ctx, "Error getting rows affected", "err", rowErr)
 		return nil, rowErr
 	}
 	if rowsAffected == 0 {
@@ -157,13 +157,13 @@ func (r *ReviewRepositoryImpl) Delete(ctx context.Context, id int64, userId int6
 	result, err := r.db.ExecContext(ctx, query, id, userId)
 
 	if err != nil {
-		slog.Error("Error deleting review", "err", err)
+		slog.ErrorContext(ctx, "Error deleting review", "err", err)
 		return err
 	}
 
 	rowsAffected, rowErr := result.RowsAffected()
 	if rowErr != nil {
-		slog.Error("Error getting rows affected", "err", rowErr)
+		slog.ErrorContext(ctx, "Error getting rows affected", "err", rowErr)
 		return rowErr
 	}
 	if rowsAffected == 0 {

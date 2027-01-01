@@ -28,7 +28,13 @@ type ctxKey struct{}
 
 // Setup makes JSON on stdout the default log output, for slog and the log
 // package alike. LOG_LEVEL picks the least severe level written: debug, info
-// (default), warn or error.
+// (default), warn or error. Call it after the .env file is loaded, or a
+// LOG_LEVEL set only there is missed.
+//
+// A *Context log call made with a request's context (slog.ErrorContext(ctx,
+// ...)) gets the request's correlationId, so a failure deep in a request can
+// be matched to it. Lines from the log package (log.Fatal at startup) are
+// written at error level, so no LOG_LEVEL hides them.
 func Setup() {
 	var level slog.Level
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("LOG_LEVEL"))) {
@@ -41,7 +47,49 @@ func Setup() {
 	default:
 		level = slog.LevelInfo
 	}
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level})))
+	slog.SetDefault(slog.New(contextHandler{slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level})}))
+	slog.SetLogLoggerLevel(slog.LevelError)
+}
+
+// contextHandler adds the correlation id a record's context carries.
+type contextHandler struct{ slog.Handler }
+
+func (h contextHandler) Handle(ctx context.Context, r slog.Record) error {
+	if id := CorrelationID(ctx); id != "" {
+		r.AddAttrs(slog.String("correlationId", id))
+	}
+	return h.Handler.Handle(ctx, r)
+}
+
+func (h contextHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return contextHandler{h.Handler.WithAttrs(attrs)}
+}
+
+func (h contextHandler) WithGroup(name string) slog.Handler {
+	return contextHandler{h.Handler.WithGroup(name)}
+}
+
+// oneLine drops line breaks, so a value from a request can't start a forged
+// log line in a log reader that splits on them.
+func oneLine(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(s, "\n", ""), "\r", "")
+}
+
+// recordingWriter remembers why a request failed, for its access log line.
+type recordingWriter struct {
+	middleware.WrapResponseWriter
+	err error
+}
+
+// RecordError notes err as the reason the request failed; the request's
+// access log line then carries it. Handlers call it where they answer 5xx, so
+// every failed request has one error-level line with its correlation id and
+// cause, whichever layer the error came from. It does nothing for a w that
+// did not come through Correlation, or for a nil err.
+func RecordError(w http.ResponseWriter, err error) {
+	if rw, ok := w.(*recordingWriter); ok && err != nil && rw.err == nil {
+		rw.err = err
+	}
 }
 
 // WithCorrelationID returns ctx carrying id.
@@ -82,7 +130,7 @@ func Correlation(next http.Handler) http.Handler {
 		w.Header().Set(CorrelationHeader, id)
 		r = r.WithContext(WithCorrelationID(r.Context(), id))
 
-		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		ww := &recordingWriter{WrapResponseWriter: middleware.NewWrapResponseWriter(w, r.ProtoMajor)}
 		start := time.Now()
 		next.ServeHTTP(ww, r)
 
@@ -97,12 +145,16 @@ func Correlation(next http.Handler) http.Handler {
 		case status >= 500:
 			level = slog.LevelError
 		}
-		slog.Log(r.Context(), level, "request",
-			"correlationId", id,
-			"method", r.Method,
-			"path", r.URL.Path,
+		attrs := []any{
+			"method", oneLine(r.Method),
+			"path", oneLine(r.URL.Path),
 			"status", status,
 			"durationMs", time.Since(start).Milliseconds(),
-		)
+		}
+		if ww.err != nil {
+			attrs = append(attrs, "err", oneLine(ww.err.Error()))
+		}
+		// The context handler adds the correlation id.
+		slog.Log(r.Context(), level, "request", attrs...)
 	})
 }
