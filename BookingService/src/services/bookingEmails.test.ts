@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../producer/email.producer", () => ({ addEmailToQueue: vi.fn(async () => {}) }));
 
 import { addEmailToQueue } from "../producer/email.producer";
-import { sendBookingEmail } from "./bookingEmails";
+import { EMAIL_ENQUEUE_TIMEOUT_MS, sendBookingEmail } from "./bookingEmails";
 
 const booking = {
   id: 11,
@@ -46,5 +46,17 @@ describe("sendBookingEmail", () => {
   it("never fails the booking when the queue is down", async () => {
     vi.mocked(addEmailToQueue).mockRejectedValue(new Error("redis down"));
     await expect(sendBookingEmail("expired", booking)).resolves.toBeUndefined();
+  });
+
+  it("gives up on a queue that never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(addEmailToQueue).mockReturnValue(new Promise(() => {}));
+      const sent = sendBookingEmail("confirmed", booking);
+      await vi.advanceTimersByTimeAsync(EMAIL_ENQUEUE_TIMEOUT_MS);
+      await expect(sent).resolves.toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

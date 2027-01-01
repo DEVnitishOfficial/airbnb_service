@@ -22,8 +22,26 @@ const SUBJECTS: Record<BookingEmailKind, (id: number) => string> = {
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
+ * How long a status mail may hold up the caller. A Redis that keeps the
+ * connection open but stops replying would otherwise stall a committed
+ * confirmation until the gateway times out, and stall the expiry loop.
+ */
+export const EMAIL_ENQUEUE_TIMEOUT_MS = 2000;
+
+/** Resolves with the promise, or rejects once ms pass, whichever comes first. */
+function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
+  });
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
+
+/**
  * Queues the booking's status mail for NotificationService. Best effort: the
- * booking has already changed, so a queue failure is logged, never thrown.
+ * booking has already changed, so a queue failure is logged, never thrown,
+ * and a queue that stops answering is given up on after
+ * EMAIL_ENQUEUE_TIMEOUT_MS.
  * A booking without a contact email gets no mail.
  */
 export async function sendBookingEmail(kind: BookingEmailKind, booking: BookingForEmail) {
@@ -31,7 +49,7 @@ export async function sendBookingEmail(kind: BookingEmailKind, booking: BookingF
     return;
   }
   try {
-    await addEmailToQueue({
+    const enqueue = addEmailToQueue({
       to: booking.contactEmail,
       subject: SUBJECTS[kind](booking.id),
       templateId: `booking-${kind}`,
@@ -44,6 +62,7 @@ export async function sendBookingEmail(kind: BookingEmailKind, booking: BookingF
         expiresAt: booking.expiredAt ? booking.expiredAt.toISOString() : null,
       },
     });
+    await withDeadline(enqueue, EMAIL_ENQUEUE_TIMEOUT_MS);
   } catch (error) {
     console.error(`Could not queue the ${kind} email for booking ${booking.id}:`, error);
   }
