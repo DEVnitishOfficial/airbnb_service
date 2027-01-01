@@ -7,8 +7,8 @@ const hotelRepository = new HotelRepository();
 
 export async function createRoomCategoryService(roomCategoryData: CreateRoomCategoryDto) {
   const { hotelId, roomType, price, roomCount } = roomCategoryData;
-  await hotelRepository.findById(hotelId); // 404 for a missing or deleted hotel
-  return await roomCategoryRepository.create({ hotelId, roomType, price, roomCount });
+  // 404 for a missing or deleted hotel, checked under a lock with the insert
+  return await roomCategoryRepository.createForLiveHotel({ hotelId, roomType, price, roomCount });
 }
 
 export async function getRoomCategoryByIdService(id: number) {
