@@ -32,15 +32,50 @@ func (r *reviewRepositoryImpl) HotelsWithUnsyncedReviews(ctx context.Context) ([
 	return hotels, rows.Err()
 }
 
-func (r *reviewRepositoryImpl) ClaimHotel(ctx context.Context, hotelID int64) error {
-	_, err := r.db.ExecContext(ctx, "UPDATE reviews SET is_synced = TRUE WHERE hotel_id = ? AND is_synced = FALSE", hotelID)
-	return err
+func (r *reviewRepositoryImpl) PendingReviews(ctx context.Context, hotelID int64) ([]ReviewVersion, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT id, sync_version FROM reviews WHERE hotel_id = ? AND is_synced = FALSE", hotelID)
+	if err != nil {
+		return nil, fmt.Errorf("query pending reviews of hotel %d: %w", hotelID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var pending []ReviewVersion
+	for rows.Next() {
+		var v ReviewVersion
+		if err := rows.Scan(&v.ID, &v.Version); err != nil {
+			return nil, fmt.Errorf("scan pending review: %w", err)
+		}
+		pending = append(pending, v)
+	}
+	return pending, rows.Err()
 }
 
-func (r *reviewRepositoryImpl) FlagHotel(ctx context.Context, hotelID int64) error {
-	// One flagged review is enough: the next run recomputes the whole hotel
-	_, err := r.db.ExecContext(ctx, "UPDATE reviews SET is_synced = FALSE WHERE hotel_id = ? LIMIT 1", hotelID)
-	return err
+func (r *reviewRepositoryImpl) MarkSynced(ctx context.Context, reviews []ReviewVersion) (err error) {
+	if len(reviews) == 0 {
+		return nil
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin mark synced: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	stmt, err := tx.PrepareContext(ctx, "UPDATE reviews SET is_synced = TRUE WHERE id = ? AND sync_version = ? AND is_synced = FALSE")
+	if err != nil {
+		return fmt.Errorf("prepare mark synced: %w", err)
+	}
+	defer func() { _ = stmt.Close() }()
+	for _, v := range reviews {
+		if _, err = stmt.ExecContext(ctx, v.ID, v.Version); err != nil {
+			return fmt.Errorf("mark review %d synced: %w", v.ID, err)
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("commit mark synced: %w", err)
+	}
+	return nil
 }
 
 func (r *reviewRepositoryImpl) ComputeHotelRating(ctx context.Context, hotelID int64) (HotelRating, error) {

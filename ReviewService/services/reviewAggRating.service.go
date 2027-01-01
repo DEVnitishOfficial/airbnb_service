@@ -21,9 +21,13 @@ type HotelRatingClient interface {
 	UpdateHotelRating(ctx context.Context, hotelID int64, rating float64, count int64) error
 }
 
-// applyTimeout bounds one hotel's claim, recompute and update (the update
+// applyTimeout bounds one hotel's read, recompute and update (the update
 // itself is limited by the client's 10s timeout).
 const applyTimeout = 20 * time.Second
+
+// markTimeout bounds marking the reviews synced once HotelService has the
+// rating. It has its own deadline: the update may have used up applyTimeout.
+const markTimeout = 5 * time.Second
 
 type ReviewBatchProcessorImpl struct {
 	repo        repositories.ReviewRepositoryAggRating
@@ -96,30 +100,42 @@ func (s *ReviewBatchProcessorImpl) ProcessPendingRatings(ctx context.Context) er
 	return nil
 }
 
-// syncHotel claims the hotel's changed reviews, recomputes its rating from all
-// its live reviews and sends it. The rating is computed whole, not added to,
-// so sending it twice changes nothing: no review is ever counted twice.
-// Once claimed, a hotel finishes on its own deadline, which the run's deadline
-// cannot cut short; a failure flags it again for the next run.
+// syncHotel reads the hotel's pending reviews, recomputes its rating from all
+// its live reviews, sends it, and only then marks those reviews synced.
+//
+// Nothing is marked before HotelService accepts the rating, so a failure,
+// timeout or crash at any step leaves the hotel pending for the next run,
+// with nothing to undo. A review edited after it was read keeps its pending
+// mark, because MarkSynced matches its old version. The rating is computed
+// whole, not added to, so sending it again changes nothing: no review is ever
+// counted twice.
+//
+// Once started, a hotel finishes on its own deadline, which the run's
+// deadline cannot cut short.
 func (s *ReviewBatchProcessorImpl) syncHotel(ctx context.Context, hotelID int64) (repositories.HotelRating, error) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), applyTimeout)
+	detached := context.WithoutCancel(ctx)
+	ctx, cancel := context.WithTimeout(detached, applyTimeout)
 	defer cancel()
 
-	if err := s.repo.ClaimHotel(ctx, hotelID); err != nil {
-		return repositories.HotelRating{}, fmt.Errorf("claim reviews: %w", err)
+	pending, err := s.repo.PendingReviews(ctx, hotelID)
+	if err != nil {
+		return repositories.HotelRating{}, err
 	}
 	rating, err := s.repo.ComputeHotelRating(ctx, hotelID)
-	if err == nil {
-		err = s.hotelClient.UpdateHotelRating(ctx, hotelID, rating.Average, rating.Count)
-	}
-	// A deleted hotel stays deleted: flagging it would retry it on every run
-	if err != nil && !errors.Is(err, client.ErrHotelNotFound) {
-		if flagErr := s.repo.FlagHotel(ctx, hotelID); flagErr != nil {
-			err = errors.Join(err, fmt.Errorf("flag hotel for the next run: %w", flagErr))
-		}
-	}
 	if err != nil {
 		return rating, err
 	}
-	return rating, nil
+	err = s.hotelClient.UpdateHotelRating(ctx, hotelID, rating.Average, rating.Count)
+	// A deleted hotel stays deleted: leaving it pending would retry it every run
+	if err != nil && !errors.Is(err, client.ErrHotelNotFound) {
+		return rating, err
+	}
+
+	markCtx, cancelMark := context.WithTimeout(detached, markTimeout)
+	defer cancelMark()
+	if markErr := s.repo.MarkSynced(markCtx, pending); markErr != nil {
+		// HotelService has the rating; the next run sends the same one again
+		return rating, fmt.Errorf("rating sent, but %w", markErr)
+	}
+	return rating, err
 }

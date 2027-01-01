@@ -17,13 +17,15 @@ type sentRating struct {
 	count  int64
 }
 
-// fakeHotels stands in for HotelService. onUpdate, if set, runs after
-// HotelService has accepted an update; fail, if set, rejects updates.
+// fakeHotels stands in for HotelService. beforeUpdate, if set, runs while an
+// update is in flight, before HotelService decides; onUpdate, if set, runs
+// after it has accepted one; fail, if set, rejects updates.
 type fakeHotels struct {
-	updates  map[int64]int
-	last     map[int64]sentRating
-	onUpdate func()
-	fail     error
+	updates      map[int64]int
+	last         map[int64]sentRating
+	beforeUpdate func()
+	onUpdate     func()
+	fail         error
 }
 
 func newFakeHotels() *fakeHotels {
@@ -31,6 +33,9 @@ func newFakeHotels() *fakeHotels {
 }
 
 func (f *fakeHotels) UpdateHotelRating(_ context.Context, hotelID int64, rating float64, count int64) error {
+	if f.beforeUpdate != nil {
+		f.beforeUpdate()
+	}
 	if f.fail != nil {
 		return f.fail
 	}
@@ -137,8 +142,8 @@ func TestFailedUpdateIsRetriedWithoutDoubleCounting(t *testing.T) {
 
 	hotels.fail = errors.New("hotel service down")
 	run(t, p)
-	if unsynced(t, db, 1) == 0 {
-		t.Fatal("hotel 1 not flagged for the next run after a failed update")
+	if n := unsynced(t, db, 1); n != 2 {
+		t.Fatalf("%d of 2 reviews pending after a failed update, want 2", n)
 	}
 
 	hotels.fail = nil
@@ -249,5 +254,63 @@ func TestRunLockExcludesOtherInstancesAndIsReleased(t *testing.T) {
 	}
 	if !lockIsFree(t, db) {
 		t.Fatal("run lock still held after the run ended")
+	}
+}
+
+// Until HotelService accepts the rating, the reviews stay pending: they are the
+// only record that the hotel needs an update. A process that dies mid-send, or
+// an update that runs out of time, must leave them for the next run.
+func TestReviewsStayPendingUntilHotelServiceAccepts(t *testing.T) {
+	db := newTestDB(t)
+	seedReview(t, db, 100, 1, 4)
+	seedReview(t, db, 101, 1, 5)
+	hotels := newFakeHotels()
+	p := services.NewReviewBatchProcessor(db, repo.NewReviewRepositoryAggRating(db), hotels)
+
+	hotels.beforeUpdate = func() {
+		if n := unsynced(t, db, 1); n != 2 {
+			t.Errorf("%d of 2 reviews pending while the update is in flight, want 2", n)
+		}
+	}
+	hotels.fail = context.DeadlineExceeded
+	run(t, p)
+	if n := unsynced(t, db, 1); n != 2 {
+		t.Fatalf("%d of 2 reviews pending after the update timed out, want 2", n)
+	}
+
+	hotels.beforeUpdate, hotels.fail = nil, nil
+	run(t, p)
+	wantSent(t, hotels, 1, 4.5, 2)
+	if n := unsynced(t, db, 1); n != 0 {
+		t.Fatalf("%d reviews pending after HotelService accepted the rating", n)
+	}
+}
+
+// A review edited while its hotel's rating is being sent is not in that
+// rating, so it stays pending and the next run sends the new rating.
+func TestReviewEditedDuringTheSendStaysPending(t *testing.T) {
+	db := newTestDB(t)
+	first := seedReview(t, db, 100, 1, 4)
+	seedReview(t, db, 101, 1, 2)
+	hotels := newFakeHotels()
+	p := services.NewReviewBatchProcessor(db, repo.NewReviewRepositoryAggRating(db), hotels)
+	reviews := repo.NewReviewRepository(db)
+
+	hotels.beforeUpdate = func() {
+		hotels.beforeUpdate = nil
+		if _, err := reviews.Update(context.Background(), first, author, "better", 5); err != nil {
+			t.Error(err)
+		}
+	}
+	run(t, p)
+	wantSent(t, hotels, 1, 3, 2) // computed before the edit
+	if n := unsynced(t, db, 1); n != 1 {
+		t.Fatalf("%d reviews pending after an edit during the send, want 1", n)
+	}
+
+	run(t, p)
+	wantSent(t, hotels, 1, 3.5, 2)
+	if n := unsynced(t, db, 1); n != 0 {
+		t.Fatalf("%d reviews pending after the follow-up run", n)
 	}
 }
