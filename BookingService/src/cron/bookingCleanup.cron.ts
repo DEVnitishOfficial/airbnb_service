@@ -1,15 +1,58 @@
 import cron, { ScheduledTask } from "node-cron";
-import { PrismaClient } from "@prisma/client";
 import axios from "axios";
+import { ExecutionError } from "redlock";
+import prisma from "../prisma/client";
+import { redlock } from "../config/redis.config";
 import { hotelUrl } from "../api/hotelUrl";
 import { internalHeaders } from "../api/internalHeaders";
 import { trackRuns } from "../utils/shutdown";
 import { sendBookingEmail } from "../services/bookingEmails";
-
-const prisma = new PrismaClient();
+import logger, { errorField } from "../config/logger.config";
 
 // How many expired bookings one run tries to free; the rest wait for the next minute
 export const RELEASE_BATCH_SIZE = 100;
+// How many review reminders one run sends; the rest wait for the next minute
+export const REMINDER_BATCH_SIZE = 100;
+
+const bookingForEmail = {
+  id: true,
+  hotelId: true,
+  checkInDate: true,
+  checkOutDate: true,
+  bookingAmount: true,
+  expiredAt: true,
+  contactEmail: true,
+} as const;
+
+/**
+ * Asks guests to review their stay once it is over: confirmed bookings whose
+ * checkout has passed. Each booking is claimed with a conditional update
+ * before its mail is queued, so it is reminded at most once even if two runs
+ * overlap. The mail is best effort, like the status mails: if queueing fails
+ * after the claim, that guest is not reminded.
+ */
+export async function sendReviewReminders(now: Date = new Date()) {
+  const due = await prisma.booking.findMany({
+    where: {
+      status: "CONFIRMED",
+      checkOutDate: { lt: now },
+      reviewReminderAt: null,
+      contactEmail: { not: null },
+    },
+    select: bookingForEmail,
+    orderBy: { id: "asc" },
+    take: REMINDER_BATCH_SIZE,
+  });
+  for (const booking of due) {
+    const { count } = await prisma.booking.updateMany({
+      where: { id: booking.id, reviewReminderAt: null },
+      data: { reviewReminderAt: now },
+    });
+    if (count === 1) {
+      await sendBookingEmail("review-reminder", booking);
+    }
+  }
+}
 
 /**
  * Expires PENDING bookings whose time ran out, then frees the rooms of every
@@ -30,22 +73,14 @@ export async function releaseExpiredBookings(now: Date = new Date()) {
     data: { status: "EXPIRED" },
   });
   if (expired > 0) {
-    console.log(`Expired ${expired} unconfirmed booking(s).`);
+    logger.info(`Expired ${expired} unconfirmed booking(s).`);
   }
 
   // 2. Free the rooms of expired bookings not yet released, including ones a
   //    previous run failed to release
   const toRelease = await prisma.booking.findMany({
     where: { status: "EXPIRED", releaseAt: null },
-    select: {
-      id: true,
-      hotelId: true,
-      checkInDate: true,
-      checkOutDate: true,
-      bookingAmount: true,
-      expiredAt: true,
-      contactEmail: true,
-    },
+    select: bookingForEmail,
     orderBy: { id: "asc" },
     take: RELEASE_BATCH_SIZE,
   });
@@ -61,25 +96,54 @@ export async function releaseExpiredBookings(now: Date = new Date()) {
         where: { id: booking.id, status: "EXPIRED", releaseAt: null },
         data: { releaseAt: new Date() },
       });
-      console.log(`Booking ${booking.id} rooms released.`);
+      logger.info(`Booking ${booking.id} rooms released.`);
       // Only the run that recorded the release mails the guest, so they get one mail
       if (count === 1) {
         await sendBookingEmail("expired", booking);
       }
     } catch (error) {
       // releaseAt stays null, so the next run tries this booking again
-      console.error(`Error releasing booking ${booking.id}, will retry:`, error);
+      logger.error(`Error releasing booking ${booking.id}, will retry`, errorField(error));
     }
   }
 }
 
-const runs = trackRuns(async () => {
-  console.log("Running cron job : Release expired bookings...");
+// Every instance schedules the job; this lock lets one of them run each tick.
+// A run is safe to overlap (each step is a conditional update), so the lock
+// saves duplicate work rather than guarding correctness: if a run outlives
+// the TTL, another instance may start the next one.
+export const CLEANUP_LOCK = "locks:booking-cleanup";
+const CLEANUP_LOCK_TTL_MS = 55_000;
+
+/** Runs fn if no other instance holds the cleanup lock; skips the tick otherwise. */
+export async function withCleanupLock(fn: () => Promise<void>): Promise<boolean> {
+  let lock;
   try {
-    await releaseExpiredBookings();
+    // No retries: another instance already has this tick
+    lock = await redlock.acquire([CLEANUP_LOCK], CLEANUP_LOCK_TTL_MS, { retryCount: 0 });
   } catch (error) {
-    // e.g. the database is unreachable; the next run starts over
-    console.error("Release expired bookings run failed:", error);
+    if (error instanceof ExecutionError) {
+      return false;
+    }
+    throw error;
+  }
+  try {
+    await fn();
+  } finally {
+    await lock.release().catch(() => undefined); // it expires on its own anyway
+  }
+  return true;
+}
+
+const runs = trackRuns(async () => {
+  try {
+    await withCleanupLock(async () => {
+      await releaseExpiredBookings();
+      await sendReviewReminders();
+    });
+  } catch (error) {
+    // e.g. the database or Redis is unreachable; the next run starts over
+    logger.error("Release expired bookings run failed", errorField(error));
   }
 });
 
@@ -91,13 +155,13 @@ export function startBookingCleanupCronJob() {
   }
   // runs every minute
   roomCleanupCron = cron.schedule("* * * * *", () => runs.run());
-  console.log("Booking cleanup cron job started.");
+  logger.info("Booking cleanup cron job started.");
 }
 
 /**
- * Stops scheduling runs, waits for a run already in progress (so a booking is
- * not left EXPIRED with its rooms half released), then closes this job's own
- * database client.
+ * Stops scheduling runs and waits for a run already in progress, so a booking
+ * is not left EXPIRED with its rooms half released. The shared database client
+ * is closed by the server's shutdown afterwards.
  */
 export async function stopBookingCleanupCronJob() {
   if (roomCleanupCron) {
@@ -105,5 +169,4 @@ export async function stopBookingCleanupCronJob() {
     roomCleanupCron = null;
   }
   await runs.drain();
-  await prisma.$disconnect();
 }

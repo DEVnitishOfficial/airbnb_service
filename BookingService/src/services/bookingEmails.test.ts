@@ -38,6 +38,16 @@ describe("sendBookingEmail", () => {
     });
   });
 
+  it("uses the review-reminder template for the review reminder", async () => {
+    await sendBookingEmail("review-reminder", booking);
+    expect(addEmailToQueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        templateId: "review-reminder",
+        subject: "How was your stay? Review booking #11",
+      }),
+    );
+  });
+
   it("sends nothing for a booking without a contact email", async () => {
     await sendBookingEmail("pending", { ...booking, contactEmail: null });
     expect(addEmailToQueue).not.toHaveBeenCalled();

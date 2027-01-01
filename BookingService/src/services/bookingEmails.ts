@@ -1,4 +1,5 @@
 import { addEmailToQueue } from "../producer/email.producer";
+import logger, { errorField } from "../config/logger.config";
 
 // What the mails need from a booking
 export type BookingForEmail = {
@@ -11,12 +12,21 @@ export type BookingForEmail = {
   contactEmail: string | null;
 };
 
-export type BookingEmailKind = "pending" | "confirmed" | "expired";
+export type BookingEmailKind = "pending" | "confirmed" | "expired" | "review-reminder";
 
 const SUBJECTS: Record<BookingEmailKind, (id: number) => string> = {
   pending: (id) => `Booking #${id} received: confirm it to keep your rooms`,
   confirmed: (id) => `Booking #${id} confirmed`,
   expired: (id) => `Booking #${id} expired`,
+  "review-reminder": (id) => `How was your stay? Review booking #${id}`,
+};
+
+// NotificationService's template for each mail
+const TEMPLATES: Record<BookingEmailKind, string> = {
+  pending: "booking-pending",
+  confirmed: "booking-confirmed",
+  expired: "booking-expired",
+  "review-reminder": "review-reminder",
 };
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -52,7 +62,7 @@ export async function sendBookingEmail(kind: BookingEmailKind, booking: BookingF
     const enqueue = addEmailToQueue({
       to: booking.contactEmail,
       subject: SUBJECTS[kind](booking.id),
-      templateId: `booking-${kind}`,
+      templateId: TEMPLATES[kind],
       params: {
         bookingId: booking.id,
         hotelId: booking.hotelId,
@@ -64,6 +74,6 @@ export async function sendBookingEmail(kind: BookingEmailKind, booking: BookingF
     });
     await withDeadline(enqueue, EMAIL_ENQUEUE_TIMEOUT_MS);
   } catch (error) {
-    console.error(`Could not queue the ${kind} email for booking ${booking.id}:`, error);
+    logger.error(`Could not queue the ${kind} email for booking ${booking.id}`, errorField(error));
   }
 }
