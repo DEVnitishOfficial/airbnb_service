@@ -24,7 +24,7 @@ The Tailwind theme reads the CSS variables, so a class like `bg-brand-600` or
 ```css
 /* app/globals.css (Tailwind v4) */
 @import "tailwindcss";
-@import "../design/tokens.css";
+@import "../design/assets/tokens.css";
 
 @theme inline {
   --color-brand-600: var(--brand-600);      /* …every step of every scale */
@@ -71,7 +71,7 @@ these tokens) for correct focus, keyboard and ARIA behaviour.
 
 | Component | Variants / props | Must handle |
 |---|---|---|
-| `Button` | primary, secondary, ghost, danger, link · sm/md/lg · icon-only | hover, pressed, focus ring, `loading` (keeps width, blocks double submit), disabled |
+| `Button` | primary, secondary, ghost, ghost-inverse (on photos and dark surfaces), danger, link · sm/md/lg · icon-only | hover, pressed, focus ring, `loading` (keeps width, blocks double submit), disabled |
 | `Input`, `Textarea`, `Select` | with label, hint, error, leading/trailing icon | error from API `details`, character counter, disabled |
 | `Checkbox`, `Radio`, `Switch` | — | keyboard, 44 px hit area |
 | `SearchBar` | full (home), compact (header), mobile sheet | destination, dates, guests; state in the URL |
@@ -117,8 +117,10 @@ never sees it, and server components can call the gateway with it. On a 401,
 clear the session, show "sign in again", and return to the page afterwards.
 Redirect targets are same-site paths only.
 
-**Money.** The API stores amounts in minor units (`bookingAmount`), and room
-prices are whole units. Convert once at the API boundary; format only with
+**Money.** The API mixes two units: room prices are whole currency units with
+up to two decimals (`310.50`), and `bookingAmount` is minor units (`31050`).
+The API client converts every amount to integer minor units once, at the
+boundary, so components only ever see minor units; format only with
 `Intl.NumberFormat(locale, { style: "currency", currency })`. Never do
 arithmetic on floats for money.
 

@@ -64,6 +64,8 @@
       svg.setAttribute("viewBox", "0 0 24 24");
       svg.setAttribute("aria-hidden", "true");
       svg.setAttribute("class", "icon " + (el.className || ""));
+      const style = el.getAttribute("style");
+      if (style) svg.setAttribute("style", style); // keeps per-icon colour, size or a dimmed star
       if (name === "star" && el.classList.contains("star")) svg.classList.add("star");
       svg.innerHTML = P[name];
       el.replaceWith(svg);

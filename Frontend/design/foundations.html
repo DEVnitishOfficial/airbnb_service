@@ -174,7 +174,7 @@
             <tr><td>de-DE</td><td class="tabular">1.460,00 €</td><td>Fr., 12. Sept. 2027</td><td>LTR</td></tr>
             <tr><td>ar-AE</td><td class="tabular">‏5,800.00 د.إ.‏</td><td>الجمعة، 12 سبتمبر 2027</td><td>RTL</td></tr>
           </table>
-          <p class="t-body-sm text-secondary" style="margin-top:12px">All formatting goes through <span class="t-mono">Intl.NumberFormat</span> and <span class="t-mono">Intl.DateTimeFormat</span> with the visitor's locale; amounts come from the API in minor units and are never formatted by hand. Times use the hotel's local time zone, labelled.</p>
+          <p class="t-body-sm text-secondary" style="margin-top:12px">All formatting goes through <span class="t-mono">Intl.NumberFormat</span> and <span class="t-mono">Intl.DateTimeFormat</span> with the visitor's locale; room prices come from the API in whole currency units (310.50) and booking amounts in minor units (31050), so the API client converts both to minor units once, at the boundary. Amounts are never formatted by hand. Times use the hotel's local time zone, labelled.</p>
         </div>
         <div class="panel col g-3">
           <b>Voice: warm, precise, brief.</b>

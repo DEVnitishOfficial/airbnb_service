@@ -95,7 +95,7 @@
         <tr><th>Step</th><th>How</th></tr>
         <tr><td>1. Tokens as Figma variables</td><td>Install the <b>Tokens Studio for Figma</b> plugin and load <span class="t-mono">design/tokens.json</span>. Colours, spacing, radius, type and shadows become variables and styles.</td></tr>
         <tr><td>2. Screens as editable frames</td><td>Serve this folder (<span class="t-mono">npx serve Frontend/design</span>), then import each page's URL with the <b>html.to.design</b> plugin. Every screen arrives as layers with auto layout.</td></tr>
-        <tr><td>3. Keep one source of truth</td><td>Change a value in <span class="t-mono">tokens.json</span> / <span class="t-mono">tokens.css</span> first; Figma and the app both follow it.</td></tr>
+        <tr><td>3. Keep one source of truth</td><td>The export is one way. Change a value in <span class="t-mono">assets/tokens.css</span> (the board and the app read it), run <span class="t-mono">node Frontend/design/build-tokens.mjs</span> to regenerate <span class="t-mono">tokens.json</span>, then reload it in Tokens Studio. Never edit <span class="t-mono">tokens.json</span> by hand: the next build overwrites it.</td></tr>
       </table>
     </section>
   </main>

@@ -15,9 +15,20 @@
   const here = location.pathname.split("/").pop() || "index.html";
   const bar = document.createElement("div");
   bar.className = "board-top";
+  // Static markup only; page labels go in as text, so they never need escaping.
   bar.innerHTML =
-    '<div class="brand"><span class="logo-mark" style="width:24px;height:24px;border-radius:7px"><i data-icon="home" class="icon-sm"></i></span> Staywise design board</div><nav>' +
-    pages.map(([href, label]) => `<a href="${href}"${href === here ? ' class="is-active"' : ""}>${label.replace("&", "&amp;")}</a>`).join("") +
-    "</nav>";
+    '<div class="brand"><span class="logo-mark" style="width:24px;height:24px;border-radius:7px"><i data-icon="home" class="icon-sm"></i></span> Staywise design board</div>';
+  const nav = document.createElement("nav");
+  for (const [href, label] of pages) {
+    const a = document.createElement("a");
+    a.href = href;
+    a.textContent = label;
+    if (href === here) {
+      a.className = "is-active";
+      a.setAttribute("aria-current", "page");
+    }
+    nav.append(a);
+  }
+  bar.append(nav);
   document.body.prepend(bar);
 })();
