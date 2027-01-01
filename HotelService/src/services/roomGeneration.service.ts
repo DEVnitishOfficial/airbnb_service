@@ -66,6 +66,11 @@ export async function generateRoomsService(jobData: RoomGenerationJob) {
 
     totalRoomsCreated += batchResult.roomsCreated;
     totalDatesProcessed += batchResult.dateProcessed;
+    if (batchResult.retired) {
+      // The category or its hotel was deleted while the job ran
+      logger.info(`Room category ${roomCategory.id} was deleted; stopped generating rooms`);
+      break;
+    }
 
     startDate.setTime(batchEndDate.getTime() + 1); // move to the next day after batchEndDate
   }
@@ -157,11 +162,19 @@ export async function processDateBatch(
 
   if (roomsToCreate.length > 0) {
     logger.info(`Creating ${roomsToCreate.length} rooms`);
-    await roomRepository.bulkCreate(roomsToCreate);
+    const live = await roomRepository.createForLiveCategory(
+      roomCategory.hotelId,
+      roomCategory.id,
+      roomsToCreate,
+    );
+    if (!live) {
+      return { roomsCreated: 0, dateProcessed, retired: true };
+    }
   }
 
   return {
     roomsCreated,
     dateProcessed,
+    retired: false,
   };
 }

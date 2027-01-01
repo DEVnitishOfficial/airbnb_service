@@ -42,8 +42,8 @@ export class ElasticsearchRepository {
     return esClient.bulk({ refresh: false, body });
   }
 
-  async search(body: any) {
+  async search<T = unknown>(body: Record<string, unknown>) {
     console.log("Searching hotels with body:", body);
-    return esClient.search({ index: INDEX, body });
+    return esClient.search<T>({ index: INDEX, body });
   }
 }

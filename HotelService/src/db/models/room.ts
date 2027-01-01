@@ -64,11 +64,9 @@ Room.init(
     },
     createdAt: {
       type: "DATE",
-      defaultValue: new Date(),
     },
     updatedAt: {
       type: "DATE",
-      defaultValue: new Date(),
     },
     deletedAt: {
       type: "DATE",

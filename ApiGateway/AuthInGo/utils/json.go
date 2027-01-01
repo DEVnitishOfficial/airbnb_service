@@ -25,26 +25,75 @@ func WriteJSONResponse(w http.ResponseWriter, status int, data any) error {
 	return json.NewEncoder(w).Encode(data)
 }
 
-func WriteJSONSuccessResponse(w http.ResponseWriter, status int, message string, data any) error {
+// Every service answers in one envelope:
+//
+//	{ "success": true,  "message": "...", "data": ... }
+//	{ "success": false, "message": "...", "error": { "code": "NOT_FOUND", "details": "..." } }
+//
+// code is stable for clients to branch on; message is for people.
 
-	// here map is a hash table in go, it's similir to object in js
-	// map[string]any ----> key is string and value is of type any, it can be(string, int, bool, struct, etc)
-	response := map[string]any{}
-
-	response["status"] = "success"
-	response["message"] = message
-	response["data"] = data
-	return WriteJSONResponse(w, status, response)
-
+// SuccessResponse is the envelope of a successful answer.
+type SuccessResponse struct {
+	Success bool   `json:"success"`
+	Message string `json:"message"`
+	Data    any    `json:"data"`
 }
 
-func WriteJSONErrorResponse(w http.ResponseWriter, status int, message string, err error) error {
-	response := map[string]any{}
+// ErrorBody says what went wrong, for a client to act on.
+type ErrorBody struct {
+	Code    string `json:"code"`
+	Details string `json:"details,omitempty"`
+}
 
-	response["status"] = "error"
-	response["message"] = message
-	response["error"] = err.Error()
-	return WriteJSONResponse(w, status, response)
+// ErrorResponse is the envelope of a failed answer.
+type ErrorResponse struct {
+	Success bool      `json:"success"`
+	Message string    `json:"message"`
+	Error   ErrorBody `json:"error"`
+}
+
+// ErrorCode names an HTTP status for clients: the same in every service.
+func ErrorCode(status int) string {
+	switch status {
+	case http.StatusBadRequest:
+		return "BAD_REQUEST"
+	case http.StatusUnauthorized:
+		return "UNAUTHORIZED"
+	case http.StatusForbidden:
+		return "FORBIDDEN"
+	case http.StatusNotFound:
+		return "NOT_FOUND"
+	case http.StatusConflict:
+		return "CONFLICT"
+	case http.StatusTooManyRequests:
+		return "RATE_LIMITED"
+	case http.StatusServiceUnavailable:
+		return "UNAVAILABLE"
+	}
+	if status >= 500 {
+		return "INTERNAL_ERROR"
+	}
+	return "BAD_REQUEST"
+}
+
+func WriteJSONSuccessResponse(w http.ResponseWriter, status int, message string, data any) error {
+	return WriteJSONResponse(w, status, SuccessResponse{Success: true, Message: message, Data: data})
+}
+
+// WriteJSONErrorResponse answers with the error envelope. err's text goes to
+// the client as details only for a 4xx (the client's mistake); a 5xx says
+// nothing about the server's internals.
+func WriteJSONErrorResponse(w http.ResponseWriter, status int, message string, err error) error {
+	body := ErrorBody{Code: ErrorCode(status)}
+	if err != nil && status < 500 {
+		body.Details = err.Error()
+	}
+	return WriteJSONResponse(w, status, ErrorResponse{Success: false, Message: message, Error: body})
+}
+
+// WriteError answers with the error envelope and no details.
+func WriteError(w http.ResponseWriter, status int, message string) {
+	_ = WriteJSONErrorResponse(w, status, message, nil)
 }
 
 // ReadJSONBody decodes the request body into result. It never logs the body:

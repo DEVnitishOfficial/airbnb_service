@@ -9,6 +9,7 @@ export async function createBookingHandler(req: Request, res: Response, next: Ne
   const { hotelId, totalGuests, checkInDate, checkOutDate, roomCategoryId } = req.body;
   const createBookingResponse = await createBookingService({
     userId: res.locals.userId,
+    contactEmail: res.locals.userEmail ?? null,
     hotelId,
     totalGuests,
     checkInDate,

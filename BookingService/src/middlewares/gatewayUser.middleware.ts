@@ -6,6 +6,9 @@ import { UnauthorizedError } from "../utils/errors/app.error";
 // client sends, so this header is the only trusted source of the caller's identity.
 // User IDs in request bodies are never trusted.
 export const USER_ID_HEADER = "x-user-id";
+// Also set by the gateway from the verified JWT; optional (older tokens may lack it)
+export const USER_EMAIL_HEADER = "x-user-email";
+const gatewayEmailSchema = z.email().max(254);
 
 // A positive integer written plainly (no sign, decimals or exponent) that fits in a
 // JavaScript number without losing precision.
@@ -23,5 +26,7 @@ export function requireGatewayUser(req: Request, res: Response, next: NextFuncti
   }
 
   res.locals.userId = result.data;
+  const email = gatewayEmailSchema.safeParse(req.headers[USER_EMAIL_HEADER]);
+  res.locals.userEmail = email.success ? email.data : null;
   next();
 }

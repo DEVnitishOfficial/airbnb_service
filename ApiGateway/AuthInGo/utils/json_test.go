@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"errors"
 	"io"
 	"net/http/httptest"
 	"os"
@@ -61,5 +62,31 @@ func TestReadJSONBodyRejectsUnknownFields(t *testing.T) {
 	}
 	if err := ReadJSONBody(req, &got); err == nil {
 		t.Error("expected an error for an unknown field")
+	}
+}
+
+func TestErrorEnvelope(t *testing.T) {
+	rec := httptest.NewRecorder()
+	_ = WriteJSONErrorResponse(rec, 409, "Email taken", errors.New("an account with this email already exists"))
+	want := `{"success":false,"message":"Email taken","error":{"code":"CONFLICT","details":"an account with this email already exists"}}`
+	if got := strings.TrimSpace(rec.Body.String()); got != want {
+		t.Fatalf("body = %s\nwant   %s", got, want)
+	}
+}
+
+func TestServerErrorsDoNotLeakDetails(t *testing.T) {
+	rec := httptest.NewRecorder()
+	_ = WriteJSONErrorResponse(rec, 500, "internal error", errors.New("dial tcp 10.0.0.5:3306: refused"))
+	if body := rec.Body.String(); strings.Contains(body, "10.0.0.5") || !strings.Contains(body, `"code":"INTERNAL_ERROR"`) {
+		t.Fatalf("body = %s", body)
+	}
+}
+
+func TestSuccessEnvelope(t *testing.T) {
+	rec := httptest.NewRecorder()
+	_ = WriteJSONSuccessResponse(rec, 200, "ok", map[string]int{"id": 1})
+	want := `{"success":true,"message":"ok","data":{"id":1}}`
+	if got := strings.TrimSpace(rec.Body.String()); got != want {
+		t.Fatalf("body = %s\nwant   %s", got, want)
 	}
 }

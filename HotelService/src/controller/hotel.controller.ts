@@ -8,14 +8,17 @@ import {
   updateHotelService,
 } from "../services/hotel.service";
 import { StatusCodes } from "http-status-codes";
+import { listHotelsQuerySchema } from "../validators/hotel.validator";
 import {
   addHotelIndexInESJobToQueue,
   deleteHotelIndexInESJobToQueue,
 } from "../producers/hotelIndex.producer";
 
 export async function createHotelHandler(req: Request, res: Response, next: NextFunction) {
-  // Call the service layer to create a hotel
-  const hotelResponse = await createHotelService(req.body);
+  // The gateway sets X-User-ID to the signed-in admin; the body cannot name an owner
+  const userId = Number(req.get("X-User-ID"));
+  const ownerId = Number.isSafeInteger(userId) && userId > 0 ? userId : null;
+  const hotelResponse = await createHotelService(req.body, ownerId);
 
   // Enqueue a job to index the newly created hotel in Elasticsearch
   await addHotelIndexInESJobToQueue(hotelResponse.id);
@@ -40,13 +43,14 @@ export async function getHotelByIdHandler(req: Request, res: Response, next: Nex
 }
 
 export async function getAllHotelsHandler(req: Request, res: Response, next: NextFunction) {
-  // Call the service layer to get all hotels
-  const allHotelResponse = await getAllHotelService();
-  // Send a success response with the list of hotels
+  // Already validated by the route; parsed again for the numbers and defaults
+  const { page, limit } = listHotelsQuerySchema.parse(req.query);
+  const { hotels, meta } = await getAllHotelService(page, limit);
   res.status(StatusCodes.OK).json({
     success: true,
     message: "Hotels fetched successfully",
-    data: allHotelResponse,
+    data: hotels,
+    meta,
   });
 }
 
@@ -67,6 +71,8 @@ export async function updateHotelHandler(req: Request, res: Response, next: Next
 
 export async function updateHotelRatingHandler(req: Request, res: Response) {
   const hotel = await updateHotelRatingService(Number(req.params.id), req.body);
+  // The search index filters on the rating, so it must see the new one
+  await addHotelIndexInESJobToQueue(Number(req.params.id));
   res.status(StatusCodes.OK).json({
     success: true,
     message: "Hotel rating updated successfully",

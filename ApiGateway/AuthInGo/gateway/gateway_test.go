@@ -199,6 +199,8 @@ func TestAdminRoutes(t *testing.T) {
 		{http.MethodPut, "/api/v1/hotels/updateById/7"},
 		{http.MethodDelete, "/api/v1/hotels/deleteById/7"},
 		{http.MethodPost, "/api/v1/room-generation"},
+		{http.MethodPost, "/api/v1/room-categories"},
+		{http.MethodDelete, "/api/v1/room-categories/7"},
 	}
 	for _, rt := range adminRoutes {
 		t.Run(rt.method+" "+rt.path, func(t *testing.T) {
@@ -213,6 +215,15 @@ func TestAdminRoutes(t *testing.T) {
 				t.Fatalf("as admin: status %d, want the backend's 418", code)
 			}
 		})
+	}
+}
+
+func TestRoomCategoriesAreReadableByAnyUser(t *testing.T) {
+	for _, path := range []string{"/api/v1/room-categories/7", "/api/v1/room-categories/hotel/4"} {
+		f := newFixture(t)
+		if code := f.send(http.MethodGet, "/hotelService"+path, f.userToken); code != http.StatusTeapot {
+			t.Errorf("GET %s as user: status %d, want the backend's 418", path, code)
+		}
 	}
 }
 

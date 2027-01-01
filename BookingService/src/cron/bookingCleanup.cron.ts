@@ -4,6 +4,7 @@ import axios from "axios";
 import { hotelUrl } from "../api/hotelUrl";
 import { internalHeaders } from "../api/internalHeaders";
 import { trackRuns } from "../utils/shutdown";
+import { sendBookingEmail } from "../services/bookingEmails";
 
 const prisma = new PrismaClient();
 
@@ -36,7 +37,15 @@ export async function releaseExpiredBookings(now: Date = new Date()) {
   //    previous run failed to release
   const toRelease = await prisma.booking.findMany({
     where: { status: "EXPIRED", releaseAt: null },
-    select: { id: true },
+    select: {
+      id: true,
+      hotelId: true,
+      checkInDate: true,
+      checkOutDate: true,
+      bookingAmount: true,
+      expiredAt: true,
+      contactEmail: true,
+    },
     orderBy: { id: "asc" },
     take: RELEASE_BATCH_SIZE,
   });
@@ -48,11 +57,15 @@ export async function releaseExpiredBookings(now: Date = new Date()) {
         { bookingId: booking.id },
         { headers: internalHeaders() },
       );
-      await prisma.booking.updateMany({
+      const { count } = await prisma.booking.updateMany({
         where: { id: booking.id, status: "EXPIRED", releaseAt: null },
         data: { releaseAt: new Date() },
       });
       console.log(`Booking ${booking.id} rooms released.`);
+      // Only the run that recorded the release mails the guest, so they get one mail
+      if (count === 1) {
+        await sendBookingEmail("expired", booking);
+      }
     } catch (error) {
       // releaseAt stays null, so the next run tries this booking again
       console.error(`Error releasing booking ${booking.id}, will retry:`, error);

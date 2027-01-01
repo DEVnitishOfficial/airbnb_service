@@ -7,5 +7,7 @@ export function transformHotelToESDoc(hotelRecord: HotelRecord) {
     name: hotelRecord.name,
     address: hotelRecord.address,
     location: hotelRecord.location,
+    // For the minRating filter; kept current by the rating route's reindex
+    rating: hotelRecord.rating == null ? null : Number(hotelRecord.rating),
   };
 }

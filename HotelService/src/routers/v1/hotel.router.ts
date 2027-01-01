@@ -10,15 +10,17 @@ import {
 import {
   hotelRatingSchema,
   hotelSchema,
+  listHotelsQuerySchema,
+  searchHotelsQuerySchema,
   updateHotelSchema,
 } from "../../validators/hotel.validator";
-import { validateRequestBody } from "../../validators";
+import { validateQueryParams, validateRequestBody } from "../../validators";
 import { searchHotelHandler } from "../../controller/hotelSearch.controller";
 
 const hotelRouter = express.Router();
 
 hotelRouter.post("/", validateRequestBody(hotelSchema), createHotelHandler);
-hotelRouter.get("/allhotel", getAllHotelsHandler);
+hotelRouter.get("/allhotel", validateQueryParams(listHotelsQuerySchema), getAllHotelsHandler);
 hotelRouter.get("/id/:id", getHotelByIdHandler);
 hotelRouter.put("/updateById/:id", validateRequestBody(updateHotelSchema), updateHotelHandler);
 
@@ -27,6 +29,6 @@ hotelRouter.put("/updateById/:id", validateRequestBody(updateHotelSchema), updat
 hotelRouter.put("/:id/rating", validateRequestBody(hotelRatingSchema), updateHotelRatingHandler);
 hotelRouter.delete("/deleteById/:id", deleteHotelHandler);
 
-hotelRouter.get("/search", searchHotelHandler);
+hotelRouter.get("/search", validateQueryParams(searchHotelsQuerySchema), searchHotelHandler);
 
 export default hotelRouter;

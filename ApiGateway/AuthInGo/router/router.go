@@ -19,26 +19,37 @@ type Router interface {
 // cors answers browser preflights and adds CORS headers; build it with
 // middlewares.CORSFromEnv. It runs before the rate limiter, so preflights do not
 // use up a client's request budget, and 429 answers still carry CORS headers.
-func SetUpRouter(cors func(http.Handler) http.Handler, auth *middlewares.Authenticator, internalToken string, services []gateway.Service, UserRouter Router, RoleRouter Router, PermissionRouter Router, RolePermissionRouter Router, UserRoleRouter Router) *chi.Mux {
+// rateLimit limits each client's requests; build it with middlewares.RateLimitsFromEnv.
+// ready answers readiness probes at /ready; build it with controllers.ReadyHandler.
+// /health and /ready are not rate limited.
+func SetUpRouter(cors func(http.Handler) http.Handler, rateLimit func(http.Handler) http.Handler, ready http.Handler, auth *middlewares.Authenticator, internalToken string, services []gateway.Service, UserRouter Router, RoleRouter Router, PermissionRouter Router, RolePermissionRouter Router, UserRoleRouter Router) *chi.Mux {
 	chiRouter := chi.NewRouter()
 
 	chiRouter.Use(middleware.Logger)
 	chiRouter.Use(cors)
 	// chiRouter.Use(middlewares.UserLoginRequestValidator)
 
-	chiRouter.Use(middlewares.RateLimitMiddleware)
-	chiRouter.Use(middlewares.RequestLogger)
-	// A third-party API: proxied without the internal token, which must stay inside the system
-	chiRouter.HandleFunc("/fakestoreService/*", utils.ProxyToService("http://fakestoreapi.in/", "/fakestoreService", ""))
-	chiRouter.Get("/ping", controllers.PingHandler)
+	// Liveness and readiness probes for Docker and load balancers. They sit
+	// outside the rate limiter: a low client limit must never make a healthy
+	// gateway look unhealthy because the probe ran out of budget.
+	chiRouter.Get("/health", controllers.HealthHandler)
+	chiRouter.Method(http.MethodGet, "/ready", ready)
 
-	UserRouter.Register(chiRouter)
-	RoleRouter.Register(chiRouter)
-	PermissionRouter.Register(chiRouter)
-	RolePermissionRouter.Register(chiRouter)
-	UserRoleRouter.Register(chiRouter)
+	chiRouter.Group(func(r chi.Router) {
+		r.Use(rateLimit)
+		r.Use(middlewares.RequestLogger)
+		// A third-party API: proxied without the internal token, which must stay inside the system
+		r.HandleFunc("/fakestoreService/*", utils.ProxyToService("http://fakestoreapi.in/", "/fakestoreService", ""))
+		r.Get("/ping", controllers.PingHandler)
 
-	chiRouter.Mount("/", gateway.NewGatewayRouter(auth, services, internalToken))
+		UserRouter.Register(r)
+		RoleRouter.Register(r)
+		PermissionRouter.Register(r)
+		RolePermissionRouter.Register(r)
+		UserRoleRouter.Register(r)
+
+		r.Mount("/", gateway.NewGatewayRouter(auth, services, internalToken))
+	})
 
 	return chiRouter
 }

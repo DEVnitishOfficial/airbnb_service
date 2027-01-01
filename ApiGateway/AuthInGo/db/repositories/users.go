@@ -3,9 +3,19 @@ package db
 import (
 	"AuthInGo/models"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/go-sql-driver/mysql"
 )
+
+// ErrEmailTaken means another account already uses the email (users.email is
+// unique; the column's collation makes the check case-insensitive).
+var ErrEmailTaken = errors.New("an account with this email already exists")
+
+// MySQL's error number for a duplicate key
+const mysqlDuplicateEntry = 1062
 
 // Similir kind of implementation done in typescript for better understanding of go code.
 /*
@@ -163,48 +173,46 @@ func (u *UserRepositoryImpl) UpdateById(id int64, user *models.User) (*models.Us
 	return updatedUser, nil
 }
 
-func (u *UserRepositoryImpl) Create(username string, email string, hashedPassword string) (*models.User, error) {
-	query := "INSERT INTO users (username, email, password) VALUES (?, ?, ?)"
-	result, err := u.db.Exec(query, username, email, hashedPassword)
-
-	fmt.Println("printing the  result after executing query>>>>", result)
-
+// Create inserts the user and gives them the default "user" role in one
+// transaction. If any step fails nothing is kept, so a retry with the same
+// email is not blocked by the unique index on a half-created account.
+func (u *UserRepositoryImpl) Create(username string, email string, hashedPassword string) (user *models.User, err error) {
+	tx, err := u.db.Begin()
 	if err != nil {
-		fmt.Println("Error inserting user:", err)
-		return nil, err
+		return nil, fmt.Errorf("begin signup transaction: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	result, err := tx.Exec("INSERT INTO users (username, email, password) VALUES (?, ?, ?)", username, email, hashedPassword)
+	var mysqlErr *mysql.MySQLError
+	if errors.As(err, &mysqlErr) && mysqlErr.Number == mysqlDuplicateEntry {
+		return nil, ErrEmailTaken
+	}
+	if err != nil {
+		return nil, fmt.Errorf("insert user: %w", err)
 	}
 
-	lastInsertID, rowErr := result.LastInsertId()
-	if rowErr != nil {
-		fmt.Println("Got error while fetching lastInsertID", rowErr)
-		return nil, rowErr
+	userID, err := result.LastInsertId()
+	if err != nil {
+		return nil, fmt.Errorf("read new user id: %w", err)
 	}
 
-	userID, _ := result.LastInsertId()
-	roleName := "user"
-
-	// get role ID dynamically
 	var roleID int64
-	err = u.db.QueryRow("SELECT id FROM roles WHERE name = ?", roleName).Scan(&roleID)
-	if err != nil {
-		fmt.Println("Error fetching role ID:", err)
-		return nil, err
+	if err = tx.QueryRow("SELECT id FROM roles WHERE name = ?", "user").Scan(&roleID); err != nil {
+		return nil, fmt.Errorf("load default role: %w", err)
+	}
+	if _, err = tx.Exec("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", userID, roleID); err != nil {
+		return nil, fmt.Errorf("assign default role: %w", err)
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit signup: %w", err)
 	}
 
-	// assign role
-	_, err = u.db.Exec("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", userID, roleID)
-	if err != nil {
-		fmt.Println("Error assigning role:", err)
-		return nil, err
-	}
-
-	user := &models.User{
-		ID:       lastInsertID,
-		Username: username,
-		Email:    email,
-	}
-
-	return user, nil
+	return &models.User{ID: userID, Username: username, Email: email}, nil
 }
 
 func (u *UserRepositoryImpl) GetById(id string) (*models.User, error) {

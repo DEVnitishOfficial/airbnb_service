@@ -1,78 +1,93 @@
+import { serverConfig } from "../config";
 import { ElasticsearchRepository } from "../repositories/elasticsearch.repository";
+import { HotelRepository } from "../repositories/hotel.repository";
 
+export type SearchHotelsParams = {
+  q?: string; // matched against name and address
+  location?: string;
+  minRating?: number;
+  page: number; // from 1
+  limit: number;
+};
+
+export type SearchHotelsResult = {
+  hotels: Array<{
+    id: string;
+    name: string;
+    address: string;
+    location: string;
+    rating: number | null;
+  }>;
+  meta: { page: number; limit: number; total: number; totalPages: number };
+};
+
+/**
+ * Hotel search, served by Elasticsearch (fuzzy, ranked by relevance) or by
+ * MySQL (substring match, ranked by rating) as SEARCH_ENGINE says. Both take
+ * the same query and answer in the same shape, so clients cannot tell.
+ */
 export class SearchService {
-  constructor(private esRepo = new ElasticsearchRepository()) {}
+  constructor(
+    private engine = serverConfig.SEARCH_ENGINE,
+    private esRepo = new ElasticsearchRepository(),
+    private hotelRepo = new HotelRepository(),
+  ) {}
 
-  async searchHotels(params: {
-    id?: string | number;
-    name?: string;
-    address?: string;
-    location?: string;
-    page?: number;
-    size?: number;
-  }) {
-    const { id, name, address, location } = params;
-    const must = [];
-    const filter = [];
+  async searchHotels(params: SearchHotelsParams): Promise<SearchHotelsResult> {
+    const { hotels, total } =
+      this.engine === "mysql" ? await this.searchMySQL(params) : await this.searchES(params);
+    const { page, limit } = params;
+    return { hotels, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+  }
 
-    if (id) {
+  private async searchMySQL(params: SearchHotelsParams) {
+    const { rows, count } = await this.hotelRepo.search(params);
+    const hotels = rows.map((h) => ({
+      id: String(h.id),
+      name: h.name,
+      address: h.address,
+      location: h.location,
+      rating: h.rating == null ? null : Number(h.rating),
+    }));
+    return { hotels, total: count };
+  }
+
+  private async searchES({ q, location, minRating, page, limit }: SearchHotelsParams) {
+    const must: object[] = [];
+    const filter: object[] = [];
+
+    if (q) {
       must.push({
-        match: {
-          id: id,
-        },
-      });
-    }
-
-    if (name || address) {
-      must.push({
-        multi_match: {
-          query: name || address,
-          fields: ["name^3", "address^2"],
-          fuzziness: "AUTO",
-        },
+        multi_match: { query: q, fields: ["name^3", "address^2"], fuzziness: "AUTO" },
       });
     } else {
-      must.push({ match_all: {} }); // If no id, name, address, and location match all documents
+      must.push({ match_all: {} });
     }
-
-    // Filter by location if provided
     if (location) {
-      filter.push({
-        match: {
-          location: {
-            query: location,
-            fuzziness: "AUTO",
-          },
-        },
-      });
+      filter.push({ match: { location: { query: location, fuzziness: "AUTO" } } });
+    }
+    if (minRating !== undefined) {
+      filter.push({ range: { rating: { gte: minRating } } });
     }
 
-    // Pagination control
-    const page = Number(params.page) || 0;
-    const size = Number(params.size) || 20;
-
-    //  Construct ES query body
-    const body = {
+    const res = await this.esRepo.search<Record<string, unknown>>({
       query: { bool: { must, filter } },
       sort: [{ _score: { order: "desc" } }],
-      from: page * size,
-      size,
-    };
+      from: (page - 1) * limit,
+      size: limit,
+    });
 
-    // Call repository search method
-    const res = await this.esRepo.search(body);
-
-    const hotels = res.hits.hits.map((hit: any) => hit._source);
-
+    const hotels = res.hits.hits
+      .map((hit) => hit._source ?? {})
+      .map((source) => ({
+        id: String(source.id),
+        name: String(source.name),
+        address: String(source.address),
+        location: String(source.location),
+        rating: source.rating == null ? null : Number(source.rating),
+      }));
     const total =
       typeof res.hits.total === "number" ? res.hits.total : (res.hits.total?.value ?? 0);
-
-    return {
-      total,
-      took: res?.took, // time taken by ES to execute the query
-      page,
-      size,
-      hotels,
-    };
+    return { hotels, total };
   }
 }

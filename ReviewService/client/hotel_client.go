@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -29,6 +30,10 @@ func NewHotelClient(baseURL string, internalToken string) *HotelClient {
 		internalToken: internalToken,
 	}
 }
+
+// ErrHotelNotFound is HotelService answering 404: the hotel does not exist or
+// was deleted, so retrying will not help.
+var ErrHotelNotFound = errors.New("hotel not found")
 
 type HotelRating struct {
 	Rating      json.Number `json:"rating"`
@@ -107,6 +112,9 @@ func (c *HotelClient) UpdateHotelRating(ctx context.Context, hotelID int64, rati
 	bodyBytes, _ := io.ReadAll(resp.Body)
 	fmt.Println("Hotel service response data:", string(bodyBytes))
 
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("update rating of hotel %d: %w", hotelID, ErrHotelNotFound)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("hotel update failed: %d", resp.StatusCode)
 	}

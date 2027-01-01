@@ -3,7 +3,7 @@ import { Op, UniqueConstraintError } from "sequelize";
 
 // No database: the models and the transaction are replaced, so the tests check
 // the queries the repository sends and how it reads the results.
-const transaction = vi.hoisted(() => ({ id: "tx", LOCK: { UPDATE: "UPDATE" } }));
+const transaction = vi.hoisted(() => ({ id: "tx", LOCK: { UPDATE: "UPDATE", SHARE: "SHARE" } }));
 vi.mock("../db/models/sequelize", () => ({
   default: {
     transaction: vi.fn(async (fn: (t: unknown) => unknown) => fn(transaction)),
@@ -11,11 +11,15 @@ vi.mock("../db/models/sequelize", () => ({
   },
 }));
 vi.mock("../db/models/room", () => ({ default: { update: vi.fn() } }));
+vi.mock("../db/models/hotel", () => ({ default: { findOne: vi.fn() } }));
+vi.mock("../db/models/roomCategory", () => ({ default: { findOne: vi.fn() } }));
 vi.mock("../db/models/roomBooking", () => ({
   default: { bulkCreate: vi.fn(), findAll: vi.fn(), destroy: vi.fn() },
 }));
 
+import Hotel from "../db/models/hotel";
 import Room from "../db/models/room";
+import RoomCategory from "../db/models/roomCategory";
 import RoomBooking from "../db/models/roomBooking";
 import RoomRepository from "./room.repository";
 
@@ -103,13 +107,44 @@ describe("deleteBookingIdFromRooms", () => {
   });
 });
 
-describe("bulkCreate", () => {
-  it("skips a night the category already has instead of adding a second row", async () => {
-    const bulkCreate = vi.fn();
+describe("createForLiveCategory", () => {
+  const bulkCreate = vi.fn();
+  beforeEach(() => {
+    bulkCreate.mockReset();
     (Room as unknown as { bulkCreate: typeof bulkCreate }).bulkCreate = bulkCreate;
+    vi.mocked(Hotel.findOne)
+      .mockReset()
+      .mockResolvedValue({ id: 1 } as never);
+    vi.mocked(RoomCategory.findOne)
+      .mockReset()
+      .mockResolvedValue({ id: 2 } as never);
+  });
 
-    await repo.bulkCreate([]);
+  it("locks the live hotel, then the category, and inserts in the same transaction", async () => {
+    await expect(repo.createForLiveCategory(1, 2, [])).resolves.toBe(true);
 
-    expect(bulkCreate).toHaveBeenCalledWith([], { ignoreDuplicates: true });
+    expect(Hotel.findOne).toHaveBeenCalledWith({ where: { id: 1 }, lock: "SHARE", transaction });
+    expect(RoomCategory.findOne).toHaveBeenCalledWith({
+      where: { id: 2, hotelId: 1 },
+      lock: "SHARE",
+      transaction,
+    });
+    const hotelLock = vi.mocked(Hotel.findOne).mock.invocationCallOrder[0];
+    const categoryLock = vi.mocked(RoomCategory.findOne).mock.invocationCallOrder[0];
+    expect(hotelLock).toBeLessThan(categoryLock); // the hotel delete's lock order
+    // A night the category already has is skipped, not added a second time
+    expect(bulkCreate).toHaveBeenCalledWith([], { ignoreDuplicates: true, transaction });
+  });
+
+  it("inserts nothing once the category is deleted", async () => {
+    vi.mocked(RoomCategory.findOne).mockResolvedValue(null as never);
+    await expect(repo.createForLiveCategory(1, 2, [])).resolves.toBe(false);
+    expect(bulkCreate).not.toHaveBeenCalled();
+  });
+
+  it("inserts nothing once the hotel is deleted", async () => {
+    vi.mocked(Hotel.findOne).mockResolvedValue(null as never);
+    await expect(repo.createForLiveCategory(1, 2, [])).resolves.toBe(false);
+    expect(bulkCreate).not.toHaveBeenCalled();
   });
 });

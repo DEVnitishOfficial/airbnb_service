@@ -1,5 +1,7 @@
 import { CreationAttributes } from "sequelize";
+import Hotel from "../db/models/hotel";
 import Room from "../db/models/room";
+import RoomCategory from "../db/models/roomCategory";
 import RoomBooking from "../db/models/roomBooking";
 import BaseRepository from "./base.repository";
 import { Op, UniqueConstraintError } from "sequelize";
@@ -34,13 +36,46 @@ class RoomRepository extends BaseRepository<Room> {
   }
 
   /**
-   * Inserts inventory rows, skipping any date the category already has: the
-   * unique (room_category_id, date_of_availability) key turns a second row for
-   * a night, e.g. from two overlapping jobs, into a no-op instead of doubling
+   * Inserts inventory rows for a category, if it and its hotel are still live.
+   * Resolves false, inserting nothing, when either has been deleted.
+   *
+   * The check and the insert share a transaction, and the check takes shared
+   * locks on the hotel and category rows. Deleting a hotel or category updates
+   * those rows, so it waits for this insert to commit, or this check waits for
+   * the delete and then sees it. Without the locks a job that read a live
+   * category could insert nights after the delete, and guests could book them.
+   * Locks are taken hotel first, as the hotel delete does, so they cannot deadlock.
+   *
+   * Any date the category already has is skipped: the unique
+   * (room_category_id, date_of_availability) key turns a second row for a
+   * night, e.g. from two overlapping jobs, into a no-op instead of doubling
    * that night's rooms.
    */
-  async bulkCreate(rooms: CreationAttributes<Room>[]) {
-    return await this.model.bulkCreate(rooms, { ignoreDuplicates: true });
+  async createForLiveCategory(
+    hotelId: number,
+    roomCategoryId: number,
+    rooms: CreationAttributes<Room>[],
+  ): Promise<boolean> {
+    return await sequelize.transaction(async (transaction) => {
+      // Both models are paranoid: a deleted row is not found
+      const hotel = await Hotel.findOne({
+        where: { id: hotelId },
+        lock: transaction.LOCK.SHARE,
+        transaction,
+      });
+      const category =
+        hotel &&
+        (await RoomCategory.findOne({
+          where: { id: roomCategoryId, hotelId },
+          lock: transaction.LOCK.SHARE,
+          transaction,
+        }));
+      if (!category) {
+        return false;
+      }
+      await this.model.bulkCreate(rooms, { ignoreDuplicates: true, transaction });
+      return true;
+    });
   }
 
   async findLatestDatesForAllCategories(): Promise<

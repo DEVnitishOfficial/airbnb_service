@@ -26,7 +26,7 @@ func TestUserHidesPasswordHash(t *testing.T) {
 	if strings.Contains(string(body), hash) {
 		t.Errorf("JSON leaks the hash: %s", body)
 	}
-	if !strings.Contains(string(body), `"Username":"alice"`) {
+	if !strings.Contains(string(body), `"username":"alice"`) {
 		t.Errorf("String() must not change the JSON shape: %s", body)
 	}
 }

@@ -102,7 +102,7 @@ const (
 func newApp() (http.Handler, *fakeRepo) {
 	repo := newFakeRepo(&models.Review{Id: 1, UserId: 7, BookingId: 3, HotelId: 4, Comment: "nice", Rating: 4})
 	rc := controllers.NewReviewController(services.NewReviewService(repo, testBookings()))
-	return SetupRouter(testInternalToken, NewReviewRouter(rc)), repo
+	return SetupRouter(testInternalToken, http.HandlerFunc(controllers.HealthHandler), NewReviewRouter(rc)), repo
 }
 
 func send(h http.Handler, method, target, userID, body string) *httptest.ResponseRecorder {
@@ -117,7 +117,7 @@ func send(h http.Handler, method, target, userID, body string) *httptest.Respons
 	return rec
 }
 
-const newReview = `{"user_id": 999, "booking_id": 3, "hotel_id": 4, "comment": "great stay", "rating": 5}`
+const newReview = `{"userId": 999, "bookingId": 3, "hotelId": 4, "comment": "great stay", "rating": 5}`
 
 func TestCreateUsesGatewayUserNotBody(t *testing.T) {
 	app, repo := newApp()
@@ -224,12 +224,14 @@ func TestEveryReviewRouteNeedsTheInternalToken(t *testing.T) {
 	}
 }
 
-func TestPingStaysOpen(t *testing.T) {
+func TestPingAndProbesStayOpen(t *testing.T) {
 	app, _ := newApp()
-	rec := httptest.NewRecorder()
-	app.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ping", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /ping without the token: %d, want 200", rec.Code)
+	for _, path := range []string{"/ping", "/health", "/ready"} {
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Errorf("GET %s without the token: %d, want 200", path, rec.Code)
+		}
 	}
 }
 
@@ -238,11 +240,11 @@ func TestCreateChecksTheBookingFirst(t *testing.T) {
 		name, user, body string
 		want             int
 	}{
-		{"own finished stay", author, `{"booking_id": 5, "hotel_id": 4, "comment": "great", "rating": 5}`, http.StatusCreated},
-		{"unknown booking", author, `{"booking_id": 99, "hotel_id": 4, "comment": "great", "rating": 5}`, http.StatusNotFound},
-		{"someone else's booking", stranger, `{"booking_id": 5, "hotel_id": 4, "comment": "great", "rating": 5}`, http.StatusForbidden},
-		{"another hotel", author, `{"booking_id": 5, "hotel_id": 8, "comment": "great", "rating": 5}`, http.StatusBadRequest},
-		{"pending booking", author, `{"booking_id": 6, "hotel_id": 4, "comment": "great", "rating": 5}`, http.StatusConflict},
+		{"own finished stay", author, `{"bookingId": 5, "hotelId": 4, "comment": "great", "rating": 5}`, http.StatusCreated},
+		{"unknown booking", author, `{"bookingId": 99, "hotelId": 4, "comment": "great", "rating": 5}`, http.StatusNotFound},
+		{"someone else's booking", stranger, `{"bookingId": 5, "hotelId": 4, "comment": "great", "rating": 5}`, http.StatusForbidden},
+		{"another hotel", author, `{"bookingId": 5, "hotelId": 8, "comment": "great", "rating": 5}`, http.StatusBadRequest},
+		{"pending booking", author, `{"bookingId": 6, "hotelId": 4, "comment": "great", "rating": 5}`, http.StatusConflict},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -259,7 +261,7 @@ func TestCreateRejectsAnOutOfRangeBookingIdWithoutALookup(t *testing.T) {
 	for _, id := range []string{"-5", "0", "2147483648"} {
 		app, repo := newApp()
 		before := len(repo.reviews)
-		body := `{"booking_id": ` + id + `, "hotel_id": 4, "comment": "great", "rating": 5}`
+		body := `{"bookingId": ` + id + `, "hotelId": 4, "comment": "great", "rating": 5}`
 		rec := send(app, http.MethodPost, "/reviews", author, body)
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("booking_id %s: status = %d, want 400; body %s", id, rec.Code, rec.Body)

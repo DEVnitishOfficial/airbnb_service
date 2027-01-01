@@ -3,6 +3,7 @@ package middlewares
 import (
 	"AuthInGo/requestctx"
 	"AuthInGo/token"
+	"AuthInGo/utils"
 	"log"
 	"net/http"
 	"strconv"
@@ -41,19 +42,19 @@ func (a *Authenticator) Authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authHeader := r.Header.Get("Authorization")
 		if authHeader == "" {
-			http.Error(w, "Authorization header is required", http.StatusUnauthorized)
+			utils.WriteError(w, http.StatusUnauthorized, "Authorization header is required")
 			return
 		}
 
 		tokenString, found := strings.CutPrefix(authHeader, "Bearer ")
 		if !found || tokenString == "" {
-			http.Error(w, "Authorization header must be: Bearer <token>", http.StatusUnauthorized)
+			utils.WriteError(w, http.StatusUnauthorized, "Authorization header must be: Bearer <token>")
 			return
 		}
 
 		claims, err := a.tokens.Parse(tokenString)
 		if err != nil {
-			http.Error(w, "Invalid or expired token", http.StatusUnauthorized)
+			utils.WriteError(w, http.StatusUnauthorized, "Invalid or expired token")
 			return
 		}
 
@@ -69,12 +70,12 @@ func (a *Authenticator) roleCheck(check func(userID int64) (bool, error)) func(h
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			userIDStr, ok := requestctx.UserID(r.Context())
 			if !ok {
-				http.Error(w, "Authentication required", http.StatusUnauthorized)
+				utils.WriteError(w, http.StatusUnauthorized, "Authentication required")
 				return
 			}
 			userID, err := strconv.ParseInt(userIDStr, 10, 64)
 			if err != nil {
-				http.Error(w, "Authentication required", http.StatusUnauthorized)
+				utils.WriteError(w, http.StatusUnauthorized, "Authentication required")
 				return
 			}
 
@@ -82,11 +83,11 @@ func (a *Authenticator) roleCheck(check func(userID int64) (bool, error)) func(h
 			if err != nil {
 				// Log the cause, but never send database errors to the client.
 				log.Printf("role check failed for user %d: %v", userID, err)
-				http.Error(w, "Internal server error", http.StatusInternalServerError)
+				utils.WriteError(w, http.StatusInternalServerError, "Internal server error")
 				return
 			}
 			if !allowed {
-				http.Error(w, "Forbidden: you do not have the required role", http.StatusForbidden)
+				utils.WriteError(w, http.StatusForbidden, "Forbidden: you do not have the required role")
 				return
 			}
 
@@ -133,7 +134,7 @@ func (a *Authenticator) RequireSelfOrAnyRole(target TargetID, roles ...string) f
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			self, ok := requestctx.UserID(r.Context())
 			if !ok {
-				http.Error(w, "Authentication required", http.StatusUnauthorized)
+				utils.WriteError(w, http.StatusUnauthorized, "Authentication required")
 				return
 			}
 			if isSameUser(self, target(r)) {

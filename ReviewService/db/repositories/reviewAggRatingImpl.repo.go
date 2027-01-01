@@ -10,56 +10,81 @@ type reviewRepositoryImpl struct {
 	db *sql.DB
 }
 
-// NewReviewRepository creates a new repository instance.
+// NewReviewRepositoryAggRating creates the rating batch's repository.
 func NewReviewRepositoryAggRating(db *sql.DB) ReviewRepositoryAggRating {
 	return &reviewRepositoryImpl{db: db}
 }
 
-// FetchUnappliedAggregates groups unapplied ratings by hotel.
-func (r *reviewRepositoryImpl) FetchUnappliedAggregates(ctx context.Context, cutoff string) ([]AggregatedRating, error) {
-	query := `
-		SELECT hotel_id, SUM(rating) AS total_rating, COUNT(*) AS cnt
-		FROM reviews
-		WHERE is_synced = FALSE AND created_at <= ?
-		GROUP BY hotel_id
-	`
-
-	rows, err := r.db.QueryContext(ctx, query, cutoff) // QueryContext is used for reading large data sets when we use select query
+func (r *reviewRepositoryImpl) HotelsWithUnsyncedReviews(ctx context.Context) ([]int64, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT DISTINCT hotel_id FROM reviews WHERE is_synced = FALSE")
 	if err != nil {
-		return nil, fmt.Errorf("query aggregates: %w", err)
+		return nil, fmt.Errorf("query hotels with unsynced reviews: %w", err)
 	}
-	defer rows.Close() // ensure the cursor is closed after reading all data
-	// When a query returns a large result set, the database driver often holds an open network connection and an active cursor on the database server to stream the results one row at a time, that's why rows.Close() is important to release those resources.
-	var results []AggregatedRating
-	for rows.Next() { // reading data from cursor one by one
-		var a AggregatedRating
-		var sum sql.NullFloat64
-		var cnt sql.NullInt64
-
-		if err := rows.Scan(&a.HotelID, &sum, &cnt); err != nil {
-			return nil, fmt.Errorf("scan agg row: %w", err)
+	defer func() { _ = rows.Close() }()
+	var hotels []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan hotel id: %w", err)
 		}
-		if sum.Valid {
-			a.Sum = sum.Float64
-		}
-		if cnt.Valid {
-			a.Count = cnt.Int64
-		}
-		results = append(results, a)
+		hotels = append(hotels, id)
 	}
-	return results, rows.Err()
+	return hotels, rows.Err()
 }
 
-// MarkReviewsAsSynced updates processed reviews.
-func (r *reviewRepositoryImpl) MarkReviewsAsSynced(ctx context.Context, tx *sql.Tx, hotelID int64, cutoff string) error {
-	_, err := tx.ExecContext(ctx, `
-		UPDATE reviews 
-		SET is_synced = TRUE 
-		WHERE is_synced = FALSE AND hotel_id = ? AND created_at <= ?`, hotelID, cutoff)
-	return err
+func (r *reviewRepositoryImpl) PendingReviews(ctx context.Context, hotelID int64) ([]ReviewVersion, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT id, sync_version FROM reviews WHERE hotel_id = ? AND is_synced = FALSE", hotelID)
+	if err != nil {
+		return nil, fmt.Errorf("query pending reviews of hotel %d: %w", hotelID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var pending []ReviewVersion
+	for rows.Next() {
+		var v ReviewVersion
+		if err := rows.Scan(&v.ID, &v.Version); err != nil {
+			return nil, fmt.Errorf("scan pending review: %w", err)
+		}
+		pending = append(pending, v)
+	}
+	return pending, rows.Err()
 }
 
-// BeginTx starts a transaction.
-func (r *reviewRepositoryImpl) BeginTx(ctx context.Context) (*sql.Tx, error) {
-	return r.db.BeginTx(ctx, nil)
+func (r *reviewRepositoryImpl) MarkSynced(ctx context.Context, reviews []ReviewVersion) (err error) {
+	if len(reviews) == 0 {
+		return nil
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin mark synced: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	stmt, err := tx.PrepareContext(ctx, "UPDATE reviews SET is_synced = TRUE WHERE id = ? AND sync_version = ? AND is_synced = FALSE")
+	if err != nil {
+		return fmt.Errorf("prepare mark synced: %w", err)
+	}
+	defer func() { _ = stmt.Close() }()
+	for _, v := range reviews {
+		if _, err = stmt.ExecContext(ctx, v.ID, v.Version); err != nil {
+			return fmt.Errorf("mark review %d synced: %w", v.ID, err)
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("commit mark synced: %w", err)
+	}
+	return nil
+}
+
+func (r *reviewRepositoryImpl) ComputeHotelRating(ctx context.Context, hotelID int64) (HotelRating, error) {
+	rating := HotelRating{HotelID: hotelID}
+	err := r.db.QueryRowContext(ctx,
+		"SELECT COALESCE(AVG(rating), 0), COUNT(*) FROM reviews WHERE hotel_id = ? AND deleted_at IS NULL",
+		hotelID).Scan(&rating.Average, &rating.Count)
+	if err != nil {
+		return rating, fmt.Errorf("compute rating of hotel %d: %w", hotelID, err)
+	}
+	return rating, nil
 }

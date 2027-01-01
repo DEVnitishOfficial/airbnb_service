@@ -205,7 +205,7 @@ func TestRoutesAgainstMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	internalToken := strings.Repeat("i", servicetoken.MinLength)
-	app := router.SetupRouter(internalToken, router.NewReviewRouter(controllers.NewReviewController(services.NewReviewService(r, nil))))
+	app := router.SetupRouter(internalToken, controllers.ReadyHandler(db), router.NewReviewRouter(controllers.NewReviewController(services.NewReviewService(r, nil))))
 	target := fmt.Sprintf("/reviews/%d", review.Id)
 
 	send := func(method string, user int64, body string) int {

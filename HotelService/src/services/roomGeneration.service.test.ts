@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const repo = vi.hoisted(() => ({
   findRoomsByCategoryAndDateRange: vi.fn(),
-  bulkCreate: vi.fn(),
+  createForLiveCategory: vi.fn(
+    async (_hotelId: number, _categoryId: number, _rooms: { dateOfAvailability: Date }[]) => true,
+  ),
 }));
 vi.mock("../repositories/room.repository", () => ({
   default: vi.fn(function RoomRepository() {
@@ -24,7 +26,7 @@ const category = { id: 2, hotelId: 1, price: 2500, roomCount: 3 } as RoomCategor
 
 beforeEach(() => {
   repo.findRoomsByCategoryAndDateRange.mockReset();
-  repo.bulkCreate.mockReset();
+  repo.createForLiveCategory.mockReset().mockResolvedValue(true);
 });
 
 describe("RoomGenerationJobSchema", () => {
@@ -59,7 +61,7 @@ describe("processDateBatch", () => {
       new Date("2027-01-01T00:00:00Z"),
       new Date("2027-01-03T10:00:00Z"),
     );
-    const created = repo.bulkCreate.mock.calls[0][0] as { dateOfAvailability: Date }[];
+    const created = repo.createForLiveCategory.mock.calls[0][2] as { dateOfAvailability: Date }[];
     const days = created.map((r) => r.dateOfAvailability.toISOString().slice(0, 10));
     expect(days).toEqual(["2027-01-02"]); // January 1 is not created a second time
   });
@@ -73,8 +75,22 @@ describe("processDateBatch", () => {
       new Date("2027-01-02T00:00:00Z"),
     );
 
-    expect(repo.bulkCreate.mock.calls[0][0]).toEqual([
+    expect(repo.createForLiveCategory.mock.calls[0][2]).toEqual([
       expect.objectContaining({ totalCount: 3, availableCount: 3, roomCategoryId: 2 }),
     ]);
+  });
+
+  it("creates nothing and reports retired when the category was deleted meanwhile", async () => {
+    repo.findRoomsByCategoryAndDateRange.mockResolvedValue([]);
+    repo.createForLiveCategory.mockResolvedValue(false);
+
+    const result = await processDateBatch(
+      category,
+      new Date("2027-01-01T00:00:00Z"),
+      new Date("2027-01-03T00:00:00Z"),
+    );
+
+    expect(repo.createForLiveCategory).toHaveBeenCalledWith(1, 2, expect.any(Array));
+    expect(result).toEqual({ roomsCreated: 0, dateProcessed: 2, retired: true });
   });
 });

@@ -8,6 +8,13 @@
 
 name: airbnb
 
+# How often Docker probes a service's /ready, and how long it allows for startup
+x-probe-timing: &probe-timing
+  interval: 10s
+  timeout: 5s
+  retries: 3
+  start_period: 60s
+
 x-node-service: &node-service
   restart: unless-stopped
   # A small init as PID 1 passes signals on to node. Node as PID 1 ignores a
@@ -17,6 +24,15 @@ x-node-service: &node-service
   # Above the 10s the service gives requests, workers and crons on SIGTERM
   # (SHUTDOWN_TIMEOUT_MS)
   stop_grace_period: 15s
+  # Healthy once /ready answers 200 (database, Redis, Elasticsearch as the
+  # service uses them), so `docker compose up --wait` waits for readiness.
+  healthcheck:
+    test:
+      - CMD
+      - node
+      - -e
+      - "fetch('http://127.0.0.1:'+process.env.PORT+'/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+    <<: *probe-timing
   networks: [backend]
 
 # Services call each other over plain HTTP inside the private Compose network on
@@ -67,7 +83,10 @@ services:
       retries: 20
     networks: [backend]
 
+  # Only in the "elasticsearch" profile: with SEARCH_ENGINE=mysql it is not
+  # needed, and leaving the profile out keeps it from starting at all.
   elasticsearch:
+    profiles: [elasticsearch]
     image: docker.elastic.co/elasticsearch/elasticsearch:8.19.0@sha256:e1e66bfabae0fd03a0a36651a9bb198e7f061e0c99f457a6203b116e053e9cdb
     restart: unless-stopped
     environment:
@@ -135,6 +154,10 @@ services:
   gateway:
     build: { context: ./ApiGateway/AuthInGo, target: runtime }
     restart: unless-stopped
+    # The image has no shell or curl; the binary probes its own /ready
+    healthcheck:
+      test: ["CMD", "/gateway", "healthcheck"]
+      <<: *probe-timing
     # Above the 10s the service gives in-flight requests on SIGTERM (app.ShutdownTimeout)
     stop_grace_period: 15s
     ports:
@@ -154,6 +177,9 @@ services:
       BOOKING_SERVICE_URL: http://booking-service:3005
       REVIEW_SERVICE_URL: http://review-service:8081
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-100}
+      AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-10}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     depends_on:
       gateway-migrate: { condition: service_completed_successfully }
     networks: [backend]
@@ -171,11 +197,15 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       ES_NODE: http://elasticsearch:9200
+      # elasticsearch, or mysql to search the hotels table without Elasticsearch
+      SEARCH_ENGINE: ${SEARCH_ENGINE:-elasticsearch}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
     depends_on:
       hotel-migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-      elasticsearch: { condition: service_healthy }
+      # Waited for only when its profile is on (required: false); HotelService
+      # checks Elasticsearch in its own readiness probe when it serves search
+      elasticsearch: { condition: service_healthy, required: false }
 
   booking-service:
     <<: *node-service
@@ -198,6 +228,10 @@ services:
       PORT: "3003"
       REDIS_HOST: redis
       REDIS_PORT: "6379"
+      # log (default: mails are logged, not sent), resend or smtp; see NotificationService/.env.example
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-log}
+      MAIL_FROM: ${MAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_USER: ${MAIL_USER:-}
       MAIL_PASS: ${MAIL_PASS:-}
     depends_on:
@@ -206,6 +240,10 @@ services:
   review-service:
     build: { context: ./ReviewService, target: runtime }
     restart: unless-stopped
+    # The image has no shell or curl; the binary probes its own /ready
+    healthcheck:
+      test: ["CMD", "/review", "healthcheck"]
+      <<: *probe-timing
     # Above the 10s the service gives requests and a rating run on SIGTERM
     stop_grace_period: 15s
     environment:

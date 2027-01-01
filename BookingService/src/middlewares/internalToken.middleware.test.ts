@@ -37,7 +37,11 @@ describe("requireInternalToken", () => {
     if (sent !== undefined) req.set(INTERNAL_TOKEN_HEADER, sent);
     const res = await req;
     expect(res.status).toBe(401);
-    expect(res.body).toEqual({ success: false, message: "Unauthorized" });
+    expect(res.body).toEqual({
+      success: false,
+      message: "Unauthorized",
+      error: { code: "UNAUTHORIZED" },
+    });
   });
 
   it.each(["/api/v1/ping", "/api/v1/ping/health", "/api/v2/ping/"])(

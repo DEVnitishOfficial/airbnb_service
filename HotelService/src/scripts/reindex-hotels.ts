@@ -1,32 +1,14 @@
-// Rebuilds the Elasticsearch hotel index from MySQL, page by page.
+// Rebuilds the Elasticsearch hotel index from MySQL into a new index and swaps
+// the alias to it. HotelService does this at every start in Elasticsearch mode;
+// run it by hand to repair the index without a restart.
 // Run with: npm run reindex
-import esConfig from "../config/es.config";
-import Hotel from "../db/models/hotel";
 import sequelize from "../db/models/sequelize";
-import { ElasticsearchRepository } from "../repositories/elasticsearch.repository";
-import { transformHotelToESDoc } from "../utils/transformers/hotel.transformer";
+import { rebuildHotelIndexFromMySQL } from "../search/rebuildFromMySQL";
 
 async function run() {
   await sequelize.authenticate();
-  const esRepo = new ElasticsearchRepository();
-
-  const pageSize = esConfig.bulkChunkSize || 500;
-  let page = 0;
-  while (true) {
-    const hotels = await Hotel.findAll({
-      where: { deletedAt: null },
-      order: [["id", "ASC"]],
-      limit: pageSize,
-      offset: page * pageSize,
-    });
-    if (hotels.length === 0) break;
-
-    const docs = hotels.map((h) => transformHotelToESDoc(h));
-    console.log(`Indexing chunk ${page} size=${docs.length}`);
-    await esRepo.bulkIndex(docs);
-    page += 1;
-  }
-  console.log("Reindexing completed.");
+  const { index, indexed } = await rebuildHotelIndexFromMySQL();
+  console.log(`Reindexing completed: ${indexed} hotels in ${index}.`);
   await sequelize.close();
   process.exit(0);
 }

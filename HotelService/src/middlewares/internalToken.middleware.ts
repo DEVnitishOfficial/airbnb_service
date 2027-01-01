@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "crypto";
 import { NextFunction, Request, Response } from "express";
+import { errorBody } from "../utils/envelope";
 
 // The gateway adds this header to every request it forwards, and services add it
 // when they call each other. A request without it reached this service's port
@@ -40,6 +41,6 @@ export function requireInternalToken(expected: string) {
       next();
       return;
     }
-    res.status(401).json({ success: false, message: "Unauthorized" });
+    res.status(401).json(errorBody(401, "Unauthorized"));
   };
 }

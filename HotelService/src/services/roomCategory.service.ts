@@ -1,37 +1,26 @@
 import { CreateRoomCategoryDto } from "../dto/roomCategory.dto";
 import { HotelRepository } from "../repositories/hotel.repository";
 import RoomCategoryRepository from "../repositories/roomCategory.repository";
-import { NotFoundError } from "../utils/errors/app.error";
 
 const roomCategoryRepository = new RoomCategoryRepository();
 const hotelRepository = new HotelRepository();
 
 export async function createRoomCategoryService(roomCategoryData: CreateRoomCategoryDto) {
-  const roomCategory = await roomCategoryRepository.create(roomCategoryData);
-  return roomCategory;
+  const { hotelId, roomType, price, roomCount } = roomCategoryData;
+  // 404 for a missing or deleted hotel, checked under a lock with the insert
+  return await roomCategoryRepository.createForLiveHotel({ hotelId, roomType, price, roomCount });
 }
 
 export async function getRoomCategoryByIdService(id: number) {
-  const roomCategory = await roomCategoryRepository.findById(id);
-  return roomCategory;
+  return await roomCategoryRepository.findById(id);
 }
 
 export async function getAllRoomCategoriesByHotelIdService(hotelId: number) {
-  // check if hotel exists
-  const hotel = await hotelRepository.findById(hotelId);
-  if (!hotel) {
-    throw new NotFoundError(`Hotel with id ${hotelId} does not exist`);
-  }
-  // find all room categories by hotel id
-  const roomCategories = await roomCategoryRepository.findAllByHotelId(hotelId);
-  return roomCategories;
+  await hotelRepository.findById(hotelId); // 404 for a missing or deleted hotel
+  return await roomCategoryRepository.findAllByHotelId(hotelId);
 }
 
+// Soft delete: see RoomCategoryRepository.softDeleteById
 export async function deleteRoomCategoryByIdService(id: number) {
-  const roomCategory = await roomCategoryRepository.findById(id);
-  if (!roomCategory) {
-    throw new NotFoundError(`Room category with id ${id} does not exist`);
-  }
-  await roomCategoryRepository.delete({ id });
-  return roomCategory;
+  await roomCategoryRepository.softDeleteById(id);
 }

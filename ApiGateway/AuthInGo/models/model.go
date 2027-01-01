@@ -3,12 +3,12 @@ package models
 import "fmt"
 
 type User struct {
-	ID        int64
-	Username  string
-	Email     string
+	ID        int64  `json:"id"`
+	Username  string `json:"username"`
+	Email     string `json:"email"`
 	Password  string `json:"-"` // never serialized into a response
-	CreatedAt string
-	UpdatedAt string
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
 }
 
 // String and GoString hide the password hash: json:"-" keeps it out of

@@ -53,6 +53,10 @@ func DefaultServices(u Upstreams) []Service {
 				{http.MethodPut, "/api/v1/hotels/updateById/{id}", adminOnly},
 				{http.MethodDelete, "/api/v1/hotels/deleteById/{id}", adminOnly},
 				{http.MethodPost, "/api/v1/room-generation", adminOnly},
+				{http.MethodGet, "/api/v1/room-categories/hotel/{hotelId}", anyUser},
+				{http.MethodGet, "/api/v1/room-categories/{id}", anyUser},
+				{http.MethodPost, "/api/v1/room-categories", adminOnly},
+				{http.MethodDelete, "/api/v1/room-categories/{id}", adminOnly},
 			},
 		},
 		{
@@ -106,7 +110,7 @@ func NewGatewayRouter(auth *middlewares.Authenticator, services []Service, inter
 // notFound answers every unlisted route the same way, so callers cannot tell
 // an internal endpoint from one that does not exist.
 func notFound(w http.ResponseWriter, _ *http.Request) {
-	http.Error(w, "Not found", http.StatusNotFound)
+	utils.WriteError(w, http.StatusNotFound, "Not found")
 }
 
 // rejectAmbiguousPaths refuses paths that a backend might resolve to a
@@ -124,7 +128,7 @@ func rejectAmbiguousPaths(next http.Handler) http.Handler {
 		// as "/", and %5C does not always leave a trace in RawPath.
 		if cleaned != p || strings.ContainsRune(p, '\\') ||
 			strings.Contains(raw, "%2f") || strings.Contains(raw, "%2e") {
-			http.Error(w, "Bad request path", http.StatusBadRequest)
+			utils.WriteError(w, http.StatusBadRequest, "Bad request path")
 			return
 		}
 		next.ServeHTTP(w, r)
