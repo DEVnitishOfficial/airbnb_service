@@ -8,9 +8,27 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 )
+
+// idQuery reads a positive integer ID from the query string. On a missing or
+// malformed value it writes a 400 and returns false. Handlers log the parsed
+// number, never the raw text: a raw value could carry newlines and forge log lines.
+func idQuery(w http.ResponseWriter, r *http.Request, name, label string) (int64, bool) {
+	raw := r.URL.Query().Get(name)
+	if raw == "" {
+		utils.WriteJsonErrorResponse(w, http.StatusBadRequest, label+" is required", fmt.Errorf("missing %s", name))
+		return 0, false
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		utils.WriteJsonErrorResponse(w, http.StatusBadRequest, label+" must be a positive integer", fmt.Errorf("invalid %s", name))
+		return 0, false
+	}
+	return id, true
+}
 
 type ReviewController struct {
 	ReviewService services.ReviewService
@@ -139,11 +157,11 @@ func (rc *ReviewController) GetAllReviews(w http.ResponseWriter, r *http.Request
 func (rc *ReviewController) GetReviewsByUserId(w http.ResponseWriter, r *http.Request) {
 	fmt.Println("Fetching reviews by user ID in ReviewController")
 
-	userId := r.URL.Query().Get("userId")
-	if userId == "" {
-		utils.WriteJsonErrorResponse(w, http.StatusBadRequest, "User ID is required", fmt.Errorf("missing user ID"))
+	id, ok := idQuery(w, r, "userId", "User ID")
+	if !ok {
 		return
 	}
+	userId := strconv.FormatInt(id, 10)
 
 	reviews, err := rc.ReviewService.GetReviewsByUserId(userId)
 	if err != nil {
@@ -152,7 +170,7 @@ func (rc *ReviewController) GetReviewsByUserId(w http.ResponseWriter, r *http.Re
 	}
 
 	utils.WriteJsonSuccessResponse(w, http.StatusOK, "Reviews fetched successfully", reviews)
-	fmt.Println("Reviews fetched successfully for user ID:", userId, "count:", len(reviews))
+	fmt.Println("Reviews fetched successfully for user ID:", id, "count:", len(reviews))
 }
 
 func (rc *ReviewController) GetReviewsByHotelId(w http.ResponseWriter, r *http.Request) {
@@ -161,11 +179,11 @@ func (rc *ReviewController) GetReviewsByHotelId(w http.ResponseWriter, r *http.R
 	// Forwarded to the auth service; never log it, it is the caller's credential.
 	authHeader := r.Header.Get("Authorization")
 
-	hotelId := r.URL.Query().Get("hotelId")
-	if hotelId == "" {
-		utils.WriteJsonErrorResponse(w, http.StatusBadRequest, "Hotel ID is required", fmt.Errorf("missing hotel ID"))
+	id, ok := idQuery(w, r, "hotelId", "Hotel ID")
+	if !ok {
 		return
 	}
+	hotelId := strconv.FormatInt(id, 10)
 
 	reviews, err := rc.ReviewService.GetReviewsByHotelId(r.Context(), hotelId, authHeader)
 	if err != nil {
@@ -174,17 +192,17 @@ func (rc *ReviewController) GetReviewsByHotelId(w http.ResponseWriter, r *http.R
 	}
 
 	utils.WriteJsonSuccessResponse(w, http.StatusOK, "Reviews fetched successfully", reviews)
-	fmt.Println("Reviews fetched successfully for hotel ID:", hotelId, "count:", len(reviews))
+	fmt.Println("Reviews fetched successfully for hotel ID:", id, "count:", len(reviews))
 }
 
 func (rc *ReviewController) GetReviewsByBookingId(w http.ResponseWriter, r *http.Request) {
 	fmt.Println("Fetching reviews by booking ID in ReviewController")
 
-	bookingId := r.URL.Query().Get("bookingId")
-	if bookingId == "" {
-		utils.WriteJsonErrorResponse(w, http.StatusBadRequest, "Booking ID is required", fmt.Errorf("missing booking ID"))
+	id, ok := idQuery(w, r, "bookingId", "Booking ID")
+	if !ok {
 		return
 	}
+	bookingId := strconv.FormatInt(id, 10)
 
 	reviews, err := rc.ReviewService.GetReviewsByBookingId(bookingId)
 	if err != nil {
@@ -193,7 +211,7 @@ func (rc *ReviewController) GetReviewsByBookingId(w http.ResponseWriter, r *http
 	}
 
 	utils.WriteJsonSuccessResponse(w, http.StatusOK, "Reviews fetched successfully", reviews)
-	fmt.Println("Reviews fetched successfully for booking ID:", bookingId, "count:", len(reviews))
+	fmt.Println("Reviews fetched successfully for booking ID:", id, "count:", len(reviews))
 }
 
 // writeCreateReviewError maps why a review was refused to a status code.

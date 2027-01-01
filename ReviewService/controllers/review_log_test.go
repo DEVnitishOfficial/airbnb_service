@@ -67,3 +67,20 @@ func captureStdout(t *testing.T, fn func()) string {
 	}
 	return string(out)
 }
+
+// A malformed ID is refused with 400 before anything is logged, so a value
+// with a newline cannot forge a log line.
+func TestIDQueryRejectsMalformedValuesWithoutLoggingThem(t *testing.T) {
+	rc := NewReviewController(&hotelReviewsStub{})
+	for _, raw := range []string{"1%0AFAKE%20log%20line", "abc", "0", "-3"} {
+		req := httptest.NewRequest(http.MethodGet, "/reviews/hotel?hotelId="+raw, nil)
+		rec := httptest.NewRecorder()
+		out := captureStdout(t, func() { rc.GetReviewsByHotelId(rec, req) })
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("hotelId=%s: status %d, want 400", raw, rec.Code)
+		}
+		if strings.Contains(out, "FAKE") {
+			t.Errorf("hotelId=%s reached the log: %q", raw, out)
+		}
+	}
+}
