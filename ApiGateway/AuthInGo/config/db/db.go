@@ -4,6 +4,7 @@ import (
 	env "AuthInGo/config/env"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
@@ -54,14 +55,14 @@ func SetupDB() (*sql.DB, error) {
 	cfg.TLSConfig = tlsMode
 
 	// The DSN contains the password, so log only the parts that are safe to show
-	fmt.Printf("configuring database: user=%s addr=%s db=%s tls=%s\n", cfg.User, cfg.Addr, cfg.DBName, tlsMode)
+	slog.Info("connecting to database", "user", cfg.User, "addr", cfg.Addr, "db", cfg.DBName, "tls", tlsMode)
 
 	// here FormatDSN() is used to format the DSN (Data Source Name) string
 	// which is used to connect to the database.
 	db, err := sql.Open("mysql", cfg.FormatDSN())
 
 	if err != nil {
-		fmt.Println("Error connecting to the database:", err)
+		slog.Error("Error connecting to the database", "err", err)
 		return nil, err
 	}
 	pool := PoolSettingsFromEnv()
@@ -70,14 +71,14 @@ func SetupDB() (*sql.DB, error) {
 	// Recycle connections before MySQL or a proxy drops them as idle.
 	db.SetConnMaxLifetime(pool.ConnMaxLifetime)
 
-	fmt.Println("Trying to ping the database...")
+	slog.Debug("Trying to ping the database...")
 	pingErr := db.Ping()
 	if pingErr != nil {
-		fmt.Println("Error pinging the database:", pingErr)
+		slog.Error("Error pinging the database", "err", pingErr)
 		_ = db.Close()
 		return nil, pingErr
 	}
-	fmt.Println("Successfully connected to the database!", cfg.DBName)
+	slog.Debug("Successfully connected to the database!", "value", cfg.DBName)
 
 	return db, nil
 }

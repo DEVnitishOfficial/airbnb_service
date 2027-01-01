@@ -108,7 +108,7 @@ export class HotelRepository extends BaseRepository<Hotel> {
   }
 
   async getHotelById(hotelId: number) {
-    console.log("fetching hotel with rooms info>>>", hotelId);
+    logger.debug("fetching hotel with rooms info", { hotelId });
     const hotel = await this.model.findOne({
       where: { id: hotelId, deletedAt: null },
     });

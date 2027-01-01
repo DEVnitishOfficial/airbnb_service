@@ -16,7 +16,10 @@ vi.mock("../repositories/roomCategory.repository", () => ({
     return {};
   }),
 }));
-vi.mock("../config/logger.config", () => ({ default: { info: vi.fn(), error: vi.fn() } }));
+vi.mock("../config/logger.config", () => ({
+  default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), log: vi.fn() },
+  errorField: (e: unknown) => ({ error: String(e) }),
+}));
 
 import { RoomGenerationJobSchema } from "../dto/roomGeneration.dto";
 import { processDateBatch } from "./roomGeneration.service";

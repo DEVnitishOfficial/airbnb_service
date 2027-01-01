@@ -4,16 +4,17 @@
 // Run with: npm run reindex
 import sequelize from "../db/models/sequelize";
 import { rebuildHotelIndexFromMySQL } from "../search/rebuildFromMySQL";
+import logger, { errorField } from "../config/logger.config";
 
 async function run() {
   await sequelize.authenticate();
   const { index, indexed } = await rebuildHotelIndexFromMySQL();
-  console.log(`Reindexing completed: ${indexed} hotels in ${index}.`);
+  logger.info(`Reindexing completed: ${indexed} hotels in ${index}.`);
   await sequelize.close();
   process.exit(0);
 }
 
 run().catch((err) => {
-  console.error("Reindex failed", err);
+  logger.error("Reindex failed", errorField(err));
   process.exit(1);
 });

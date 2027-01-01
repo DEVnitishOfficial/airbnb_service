@@ -1,10 +1,13 @@
 package utils
 
 import (
+	"AuthInGo/logging"
 	"AuthInGo/requestctx"
 	"AuthInGo/servicetoken"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -84,5 +87,42 @@ func TestInternalTokenNeverReachesThirdParties(t *testing.T) {
 
 	if v := proxyThrough(t, req).Values(servicetoken.Header); len(v) != 0 {
 		t.Fatalf("backend %s = %v, want none", servicetoken.Header, v)
+	}
+}
+
+// The correlation id the gateway put on the request reaches the service, so
+// its log lines can be matched with the gateway's.
+func TestCorrelationIDReachesTheService(t *testing.T) {
+	var got http.Header
+	backend := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r.Header.Clone() }))
+	t.Cleanup(backend.Close)
+
+	h := logging.Correlation(ProxyToService(backend.URL, "/svc", "token"))
+	req := httptest.NewRequest(http.MethodGet, "/svc/things", nil)
+	req.Header.Set(logging.CorrelationHeader, "trace-0001")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+
+	if v := got.Get(logging.CorrelationHeader); v != "trace-0001" {
+		t.Fatalf("backend %s = %q, want trace-0001", logging.CorrelationHeader, v)
+	}
+}
+
+func TestAnUnreachableServiceAnswers502WithoutDetails(t *testing.T) {
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close() // nothing listens at its address any more
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/hotelService/api/v1/hotels", nil)
+	logging.Correlation(ProxyToService(down.URL, "/hotelService", "")).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status %d, want 502", rec.Code)
+	}
+	var body ErrorResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Success || body.Error.Details != "" {
+		t.Fatalf("body %q", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "127.0.0.1") {
+		t.Fatalf("502 leaks the upstream address: %s", rec.Body.String())
 	}
 }

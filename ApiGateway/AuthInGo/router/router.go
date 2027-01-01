@@ -1,14 +1,14 @@
 package router
 
 import (
+	"AuthInGo/apidocs"
 	"AuthInGo/controllers"
 	"AuthInGo/gateway"
+	"AuthInGo/logging"
 	"AuthInGo/middlewares"
-	"AuthInGo/utils"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 )
 
 type Router interface {
@@ -25,7 +25,8 @@ type Router interface {
 func SetUpRouter(cors func(http.Handler) http.Handler, rateLimit func(http.Handler) http.Handler, ready http.Handler, auth *middlewares.Authenticator, internalToken string, services []gateway.Service, UserRouter Router, RoleRouter Router, PermissionRouter Router, RolePermissionRouter Router, UserRoleRouter Router) *chi.Mux {
 	chiRouter := chi.NewRouter()
 
-	chiRouter.Use(middleware.Logger)
+	// First, so every answer (preflights, 429s) has a correlation id and a log line
+	chiRouter.Use(logging.Correlation)
 	chiRouter.Use(cors)
 	// chiRouter.Use(middlewares.UserLoginRequestValidator)
 
@@ -34,12 +35,11 @@ func SetUpRouter(cors func(http.Handler) http.Handler, rateLimit func(http.Handl
 	// gateway look unhealthy because the probe ran out of budget.
 	chiRouter.Get("/health", controllers.HealthHandler)
 	chiRouter.Method(http.MethodGet, "/ready", ready)
+	// The OpenAPI document, for Swagger UI and client generators
+	chiRouter.Get("/openapi.yaml", apidocs.Handler)
 
 	chiRouter.Group(func(r chi.Router) {
 		r.Use(rateLimit)
-		r.Use(middlewares.RequestLogger)
-		// A third-party API: proxied without the internal token, which must stay inside the system
-		r.HandleFunc("/fakestoreService/*", utils.ProxyToService("http://fakestoreapi.in/", "/fakestoreService", ""))
 		r.Get("/ping", controllers.PingHandler)
 
 		UserRouter.Register(r)
@@ -53,5 +53,3 @@ func SetUpRouter(cors func(http.Handler) http.Handler, rateLimit func(http.Handl
 
 	return chiRouter
 }
-
-// http://localhost:3000/fakestoreService/products/categories

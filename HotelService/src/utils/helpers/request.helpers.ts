@@ -4,10 +4,9 @@ type AsyncLocalStorageType = {
   correlationId: string;
 };
 
-// creating an instance of async local storage.
+// Holds the current request's (or job's) correlation id for everything it calls
 export const asyncLocalStorage = new AsyncLocalStorage<AsyncLocalStorageType>();
 
-export const getCorrelationId = () => {
-  const asyncStore = asyncLocalStorage.getStore();
-  return asyncStore?.correlationId || "Unknown-error-while-creating-correlation-id";
-};
+/** The correlation id of the request or job being handled; undefined outside one. */
+export const getCorrelationId = (): string | undefined =>
+  asyncLocalStorage.getStore()?.correlationId;

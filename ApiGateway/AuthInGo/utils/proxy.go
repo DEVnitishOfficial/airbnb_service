@@ -3,7 +3,7 @@ package utils
 import (
 	"AuthInGo/requestctx"
 	"AuthInGo/servicetoken"
-	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -18,7 +18,7 @@ func ProxyToService(targetBaseUrl string, pathPrefix string, internalToken strin
 	target, err := url.Parse(targetBaseUrl)
 
 	if err != nil {
-		fmt.Println("Error parsing target URL:", err)
+		slog.Error("Error parsing target URL", "err", err)
 		return nil
 	}
 
@@ -29,14 +29,8 @@ func ProxyToService(targetBaseUrl string, pathPrefix string, internalToken strin
 	proxy.Director = func(r *http.Request) {
 		originalDirector(r)
 
-		originalPath := r.URL.Path
-		fmt.Println("Original Path:", originalPath)
-
-		strippedPath := strings.TrimPrefix(originalPath, pathPrefix)
-		fmt.Println("Stripped Path:", strippedPath)
-
 		r.URL.Host = target.Host
-		r.URL.Path = target.Path + strippedPath // here target.Path is usually empty unless targetBaseUrl has some path
+		r.URL.Path = target.Path + strings.TrimPrefix(r.URL.Path, pathPrefix) // here target.Path is usually empty unless targetBaseUrl has some path
 
 		r.Host = target.Host
 
@@ -61,6 +55,13 @@ func ProxyToService(targetBaseUrl string, pathPrefix string, internalToken strin
 			r.Header.Set(servicetoken.Header, internalToken)
 		}
 
+	}
+
+	// A service that can't be reached answers 502 in the usual envelope. The
+	// cause goes to the request's access log line, with its correlation id,
+	// and never to the client.
+	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+		_ = WriteJSONErrorResponse(w, http.StatusBadGateway, "service unavailable", err)
 	}
 
 	return proxy.ServeHTTP

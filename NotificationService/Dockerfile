@@ -13,6 +13,9 @@ RUN npm run build
 # What runs in production: compiled JavaScript and production dependencies only
 FROM base AS runtime
 ENV NODE_ENV=production
+# More threads for DNS lookups and file I/O (default 4), so lookups for a
+# dependency that is down cannot starve the health checks of the others
+ENV UV_THREADPOOL_SIZE=16
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 # dist includes the email templates: npm run build copies them (postbuild)

@@ -1,4 +1,5 @@
 import express from "express";
+import logger from "../config/logger.config";
 
 // How long one dependency check may take before it counts as failed
 export const READY_CHECK_TIMEOUT_MS = 2000;
@@ -40,7 +41,7 @@ export function healthRouter(checks: ReadyCheck[], timeoutMs = READY_CHECK_TIMEO
         } catch (error) {
           // The reason goes to the log, not to whoever asks
           const reason = error instanceof Error ? error.message : String(error);
-          console.error(`Readiness check ${check.name} failed: ${reason}`);
+          logger.error(`Readiness check ${check.name} failed: ${reason}`);
           return [check.name, "failed"] as const;
         }
       }),

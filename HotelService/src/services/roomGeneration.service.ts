@@ -11,7 +11,7 @@ const roomCategoryRepository = new RoomCategoryRepository();
 const roomRepository = new RoomRepository();
 
 export async function generateRoomsService(jobData: RoomGenerationJob) {
-  console.log(" service", jobData);
+  logger.debug("service", { jobData });
 
   let totalRoomsCreated = 0;
   let totalDatesProcessed = 0;
@@ -62,7 +62,7 @@ export async function generateRoomsService(jobData: RoomGenerationJob) {
       jobData.priceOverride,
     );
 
-    console.log("see the batch result", batchResult);
+    logger.debug("see the batch result", { batchResult });
 
     totalRoomsCreated += batchResult.roomsCreated;
     totalDatesProcessed += batchResult.dateProcessed;
@@ -130,7 +130,7 @@ export async function processDateBatch(
     endDate,
   );
 
-  console.log("see the existings room", existingRooms); // if no rooms available comes empty array []
+  logger.debug("see the existings room", { existingRooms }); // if no rooms available comes empty array []
 
   // put them in a Set for quick lookup
   const existingDates = new Set(

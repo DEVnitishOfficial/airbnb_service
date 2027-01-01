@@ -40,9 +40,11 @@ func NewCORS(origins []string) func(http.Handler) http.Handler {
 		return func(next http.Handler) http.Handler { return next }
 	}
 	return cors.Handler(cors.Options{
-		AllowedOrigins:   origins,
-		AllowedMethods:   []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete},
-		AllowedHeaders:   []string{"Authorization", "Content-Type", "X-Correlation-ID"},
+		AllowedOrigins: origins,
+		AllowedMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete},
+		AllowedHeaders: []string{"Authorization", "Content-Type", "X-Correlation-ID"},
+		// Lets the frontend read the id, to show it with an error or report it
+		ExposedHeaders:   []string{"X-Correlation-ID"},
 		AllowCredentials: false,
 		MaxAge:           corsMaxAgeSeconds,
 	})

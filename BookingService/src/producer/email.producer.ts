@@ -13,6 +13,15 @@ export const EMAIL_JOB_OPTIONS = {
   removeOnFail: 1000,
 } as const;
 
-export const addEmailToQueue = async (payload: NotificationDTO) => {
-  await mailerQueue.add(EMAIL_PRODUCER, payload, EMAIL_JOB_OPTIONS);
+/**
+ * Queues one mail. With a jobId, BullMQ ignores a second job with the same id
+ * while the first is still queued, so a retried enqueue whose first attempt
+ * did land (it only looked failed, say after a timeout) is not sent twice.
+ */
+export const addEmailToQueue = async (payload: NotificationDTO, jobId?: string) => {
+  await mailerQueue.add(
+    EMAIL_PRODUCER,
+    payload,
+    jobId ? { ...EMAIL_JOB_OPTIONS, jobId } : EMAIL_JOB_OPTIONS,
+  );
 };

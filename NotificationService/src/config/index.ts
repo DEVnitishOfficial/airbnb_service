@@ -12,6 +12,7 @@ type ServerConfig = {
   REDIS_HOST: string;
   REDIS_PORT: number;
   MAIL: MailConfig;
+  INTERNAL_SERVICE_TOKEN: string;
 };
 function loadEnv() {
   dotenv.config();
@@ -59,4 +60,6 @@ export const serverConfig: ServerConfig = {
   REDIS_HOST: process.env.REDIS_HOST || "localhost",
   REDIS_PORT: Number(process.env.REDIS_PORT) || 6379,
   MAIL: parseMailConfig(process.env),
+  // Shared with the gateway and the other services; checked at startup in server.ts
+  INTERNAL_SERVICE_TOKEN: process.env.INTERNAL_SERVICE_TOKEN ?? "",
 };

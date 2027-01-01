@@ -2,6 +2,7 @@ package api
 
 import (
 	"ReviewService/dto"
+	"ReviewService/logging"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -45,6 +46,7 @@ func FetchUsersByIds(ctx context.Context, userIds []int64, authHeader string) ([
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
+	logging.Forward(req)
 	req.Header.Set("Content-Type", "application/json")
 
 	// The caller's token is forwarded, never logged: it is a working credential

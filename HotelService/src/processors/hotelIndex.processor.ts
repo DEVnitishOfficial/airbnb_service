@@ -7,6 +7,8 @@ import {
   HOTEL_UPDATE_PAYLOAD,
 } from "../producers/hotelIndex.producer";
 import { hotelIndexingHandlers } from "../utils/helpers/hotelIndexingHandlers";
+import { logFailedJob } from "../queues/jobOptions";
+import logger from "../config/logger.config";
 
 const JOB_HANDLERS: Record<string, (data: any) => Promise<void>> = {
   // matching job names to their respective handler functions like
@@ -21,11 +23,11 @@ export function setupHotelIndexingWorker(): Worker {
   const hotelIndexingProcessor = new Worker(
     HOTEL_INDEXING_QUEUE,
     async (job: Job) => {
-      console.log(`Hotel indexing job received: ${job.name}`, job.data);
+      logger.debug(`Hotel indexing job received: ${job.name}`, { data: job.data });
 
       const jobHandlerFn = JOB_HANDLERS[job.name];
       if (!jobHandlerFn) {
-        console.warn(`No handler found for job: ${job.name}`);
+        logger.warn(`No handler found for job: ${job.name}`);
         return;
       }
 
@@ -37,12 +39,10 @@ export function setupHotelIndexingWorker(): Worker {
   );
 
   hotelIndexingProcessor.on("completed", (job) => {
-    console.log(` Job completed successfully: ${job.name}`);
+    logger.debug(`Job completed successfully: ${job.name}`);
   });
 
-  hotelIndexingProcessor.on("failed", (job, err) => {
-    console.error(` Job ${job?.id} failed. Name: ${job?.name}\nError:`, err);
-  });
+  hotelIndexingProcessor.on("failed", logFailedJob("hotel indexing"));
 
   return hotelIndexingProcessor;
 }

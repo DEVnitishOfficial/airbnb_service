@@ -13,7 +13,8 @@ vi.mock("../db/models/hotel", () => ({
 vi.mock("../db/models/roomCategory", () => ({ default: { destroy: vi.fn() } }));
 vi.mock("../db/models/room", () => ({ default: { update: vi.fn() } }));
 vi.mock("../config/logger.config", () => ({
-  default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), log: vi.fn() },
+  errorField: (e: unknown) => ({ error: String(e) }),
 }));
 
 import Hotel from "../db/models/hotel";

@@ -43,7 +43,7 @@ app.use(notFoundHandler);
 app.use(genericErrorHandler);
 
 const server = app.listen(serverConfig.PORT, () => {
-  console.log(`server is listening at  http://localhost:${serverConfig.PORT}`);
+  logger.info(`server is listening at  http://localhost:${serverConfig.PORT}`);
   logger.info("press Ctrl + C to stop the server", { name: "dev-server" });
 });
 startBookingCleanupCronJob();

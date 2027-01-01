@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/go-sql-driver/mysql"
@@ -116,7 +117,7 @@ func (u *UserRepositoryImpl) GetAll() ([]*models.User, error) {
 	rows, err := u.db.Query(query)
 
 	if err != nil {
-		fmt.Println("Got error while fetching user", err)
+		slog.Error("Got error while fetching user", "err", err)
 		return nil, err
 	}
 
@@ -126,14 +127,14 @@ func (u *UserRepositoryImpl) GetAll() ([]*models.User, error) {
 	for rows.Next() {
 		user := &models.User{}
 		if err := rows.Scan(&user.ID, &user.Username, &user.Email, &user.CreatedAt, &user.UpdatedAt); err != nil {
-			fmt.Println("Got error while scanning user", err)
+			slog.Error("Got error while scanning user", "err", err)
 			return nil, err
 		}
 		users = append(users, user)
 	}
 
 	if err := rows.Err(); err != nil {
-		fmt.Println("Error with rows:", err)
+		slog.Error("Error with rows", "err", err)
 		return nil, err
 	}
 
@@ -150,17 +151,17 @@ func (u *UserRepositoryImpl) UpdateById(id int64, user *models.User) (*models.Us
 	result, err := u.db.Exec(query, user.Username, user.Email, user.Password, id)
 
 	if err != nil {
-		fmt.Println("Error updating user:", err)
+		slog.Error("Error updating user", "err", err)
 		return nil, err
 	}
 
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
-		fmt.Println("Error fetching rows affected:", err)
+		slog.Error("Error fetching rows affected", "err", err)
 		return nil, err
 	}
 	if rowsAffected == 0 {
-		fmt.Println("No user updated with the given ID")
+		slog.Debug("No user updated with the given ID")
 		return nil, fmt.Errorf("no user updated")
 	}
 
@@ -216,7 +217,7 @@ func (u *UserRepositoryImpl) Create(username string, email string, hashedPasswor
 }
 
 func (u *UserRepositoryImpl) GetById(id string) (*models.User, error) {
-	fmt.Println("Fetching user in UserRepository")
+	slog.Debug("Fetching user in UserRepository")
 
 	// step 1 : Prepare the SQL query
 	query := "SELECT id, username, email, created_at, updated_at FROM users WHERE id = ?"
@@ -231,10 +232,10 @@ func (u *UserRepositoryImpl) GetById(id string) (*models.User, error) {
 
 	if err != nil {
 		if err == sql.ErrNoRows {
-			fmt.Println("No user found with the given ID")
+			slog.Debug("No user found with the given ID")
 			return nil, err
 		} else {
-			fmt.Println("Error fetching user:", err)
+			slog.Error("Error fetching user", "err", err)
 			return nil, err
 		}
 	}
@@ -254,10 +255,10 @@ func (u *UserRepositoryImpl) GetByEmail(email string) (*models.User, error) {
 
 	if err != nil {
 		if err == sql.ErrNoRows {
-			fmt.Println("No user found with the given email")
+			slog.Debug("No user found with the given email")
 			return nil, err
 		} else {
-			fmt.Println("Error fetching user:", err)
+			slog.Error("Error fetching user", "err", err)
 			return nil, err
 		}
 	}
@@ -266,7 +267,6 @@ func (u *UserRepositoryImpl) GetByEmail(email string) (*models.User, error) {
 
 // Get userInfo by ID in bulk for ReviewService
 func (u *UserRepositoryImpl) GetBulkUserInfoByIds(ids []int64) (map[int64]*models.User, error) {
-	fmt.Println("Fetching users in UserRepository by IDs:", ids)
 	if len(ids) == 0 {
 		return map[int64]*models.User{}, nil
 	}
@@ -281,7 +281,7 @@ func (u *UserRepositoryImpl) GetBulkUserInfoByIds(ids []int64) (map[int64]*model
 
 	rows, err := u.db.Query(query, args...)
 	if err != nil {
-		fmt.Println("Got error while fetching users by IDs", err)
+		slog.Error("Got error while fetching users by IDs", "err", err)
 		return nil, err
 	}
 	defer rows.Close()
@@ -290,14 +290,14 @@ func (u *UserRepositoryImpl) GetBulkUserInfoByIds(ids []int64) (map[int64]*model
 	for rows.Next() {
 		user := &models.User{}
 		if err := rows.Scan(&user.ID, &user.Username, &user.Email); err != nil {
-			fmt.Println("Error scanning user:", err)
+			slog.Error("Error scanning user", "err", err)
 			return nil, err
 		}
 		userMap[user.ID] = user
 	}
 
 	if err := rows.Err(); err != nil {
-		fmt.Println("Error with rows:", err)
+		slog.Error("Error with rows", "err", err)
 		return nil, err
 	}
 

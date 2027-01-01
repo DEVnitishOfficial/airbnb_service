@@ -1,30 +1,25 @@
 import Redis from "ioredis";
 import { serverConfig } from ".";
+import logger, { errorField } from "./logger.config";
 
-// export function connectToRedis() {
-//     try {
-//         const redisConfig = {
-//             host: serverConfig.REDIS_HOST,
-//             port: serverConfig.REDIS_PORT,
-//         }
-//         const connection = new Redis(redisConfig);
-//         return connection;
+/**
+ * How long to wait before reconnection attempt n: 200ms, 400ms, 800ms...,
+ * at most 10s. A fast fixed rhythm while Redis is down would run a DNS lookup
+ * every moment, and those share Node's small thread pool with every other
+ * lookup, making healthy checks time out.
+ */
+export function redisRetryDelay(attempt: number): number {
+  return Math.min(100 * 2 ** attempt, 10_000);
+}
 
-//     } catch (error) {
-//         console.error("Error connecting to Redis:", error);
-//         throw error;
-//     }
-// }
-
-// Here i have used singelton pattern to ensure only one connection is created throughout the application lifecycle
-// This is useful for performance and resource management
 export function connectToRedis() {
   try {
     let connection: Redis;
     const redisConfig = {
       host: serverConfig.REDIS_HOST,
       port: serverConfig.REDIS_PORT,
-      maxRetriesPerRequest: null, // Disable automatic reconnection
+      maxRetriesPerRequest: null, // BullMQ requires it: commands wait for the connection instead of failing
+      retryStrategy: redisRetryDelay,
     };
 
     return () => {
@@ -35,7 +30,7 @@ export function connectToRedis() {
       return connection;
     };
   } catch (error) {
-    console.error("Error connecting to Redis:", error);
+    logger.error("Error connecting to Redis", errorField(error));
     throw error;
   }
 }

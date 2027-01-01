@@ -5,6 +5,7 @@ import (
 	services "AuthInGo/services"
 	"AuthInGo/utils"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -22,11 +23,9 @@ func NewRoleController(_roleService services.RoleService) *RoleController {
 }
 
 func (rc *RoleController) GetRoleByIdController(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("GetRoleById is called in the controller layer")
+	slog.Debug("GetRoleById is called in the controller layer")
 
 	roleIdStr := chi.URLParam(r, "id")
-
-	fmt.Println("userId from the context or query param:", roleIdStr)
 
 	if roleIdStr == "" {
 		utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Role ID is required", fmt.Errorf("role ID is required"))
@@ -50,12 +49,12 @@ func (rc *RoleController) GetRoleByIdController(w http.ResponseWriter, r *http.R
 		return
 	}
 	utils.WriteJSONSuccessResponse(w, http.StatusOK, "Role fetched successfully", role)
-	fmt.Println("Role fetched successfully:", role)
+	slog.Debug("Role fetched successfully", "value", role)
 
 }
 
 func (rc *RoleController) GetRoleByNameController(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("GetRoleByName is called in the controller layer")
+	slog.Debug("GetRoleByName is called in the controller layer")
 	roleName := chi.URLParam(r, "name")
 	role, err := rc.roleService.GetRoleByNameService(roleName)
 	if err != nil {
@@ -67,35 +66,34 @@ func (rc *RoleController) GetRoleByNameController(w http.ResponseWriter, r *http
 		return
 	}
 	utils.WriteJSONSuccessResponse(w, http.StatusOK, "Role fetched successfully", role)
-	fmt.Println("Role fetched successfully:", role)
+	slog.Debug("Role fetched successfully", "value", role)
 }
 
 func (rc *RoleController) GetAllRolesController(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("GetAllRoles is called in the controller layer")
+	slog.Debug("GetAllRoles is called in the controller layer")
 	roles, err := rc.roleService.GetAllRolesService()
 	if err != nil {
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to fetch roles", err)
 		return
 	}
 	utils.WriteJSONSuccessResponse(w, http.StatusOK, "Roles fetched successfully", roles)
-	fmt.Println("Roles fetched successfully:", roles)
+	slog.Debug("Roles fetched successfully", "value", roles)
 }
 
 func (rc *RoleController) CreateRoleController(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("CreateRole is called in the controller layer")
+	slog.Debug("CreateRole is called in the controller layer")
 	payload := r.Context().Value("payload").(dto.CreateRoleRequestDto)
-	fmt.Println("Payload received in the controller layer:", payload)
 	role, err := rc.roleService.CreateRoleService(payload.RoleName, payload.Description)
 	if err != nil {
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to create role", err)
 		return
 	}
 	utils.WriteJSONSuccessResponse(w, http.StatusOK, "Role created successfully", role)
-	fmt.Println("Role created successfully:", role)
+	slog.Debug("Role created successfully", "value", role)
 }
 
 func (rc *RoleController) DeleteRoleByIdController(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("DeleteRoleById is called in the controller layer")
+	slog.Debug("DeleteRoleById is called in the controller layer")
 	roleId := chi.URLParam(r, "id")
 	roleIdInt, err := strconv.ParseInt(roleId, 10, 64)
 	if err != nil {
@@ -108,11 +106,11 @@ func (rc *RoleController) DeleteRoleByIdController(w http.ResponseWriter, r *htt
 		return
 	}
 	utils.WriteJSONSuccessResponse(w, http.StatusOK, "Role deleted successfully", nil)
-	fmt.Println("Role deleted successfully")
+	slog.Debug("Role deleted successfully")
 }
 
 func (rc *RoleController) UpdateRoleByIdController(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("UpdateRoleById is called in the controller layer")
+	slog.Debug("UpdateRoleById is called in the controller layer")
 	roleId := chi.URLParam(r, "id")
 	roleIdInt, err := strconv.ParseInt(roleId, 10, 64)
 	if err != nil {
@@ -126,5 +124,5 @@ func (rc *RoleController) UpdateRoleByIdController(w http.ResponseWriter, r *htt
 		return
 	}
 	utils.WriteJSONSuccessResponse(w, http.StatusOK, "Role updated successfully", role)
-	fmt.Println("Role updated successfully:", role)
+	slog.Debug("Role updated successfully", "value", role)
 }

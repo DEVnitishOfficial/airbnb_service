@@ -11,7 +11,7 @@ const booking = {
 };
 
 describe("renderMailTemplate", () => {
-  it.each(["booking-pending", "booking-confirmed", "booking-expired"])(
+  it.each(["booking-pending", "booking-confirmed", "booking-expired", "review-reminder"])(
     "renders %s with the booking's details",
     async (id) => {
       const html = await renderMailTemplate(id, booking);
@@ -23,8 +23,6 @@ describe("renderMailTemplate", () => {
   it("escapes values, so a parameter cannot inject markup", async () => {
     const html = await renderMailTemplate("welcome", {
       name: "<script>x</script>",
-      appName: "Stays",
-      supportEmail: "help@stays.dev",
     });
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;script&gt;");

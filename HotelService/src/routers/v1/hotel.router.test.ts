@@ -19,7 +19,8 @@ vi.mock("../../producers/hotelIndex.producer", () => ({
   deleteHotelIndexInESJobToQueue: vi.fn(),
 }));
 vi.mock("../../config/logger.config", () => ({
-  default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), log: vi.fn() },
+  errorField: (e: unknown) => ({ error: String(e) }),
 }));
 
 import hotelRouter from "./hotel.router";

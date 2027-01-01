@@ -9,6 +9,7 @@ export const TEMPLATE_IDS = [
   "booking-pending",
   "booking-confirmed",
   "booking-expired",
+  "review-reminder",
 ] as const;
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 

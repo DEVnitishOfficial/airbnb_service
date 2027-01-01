@@ -5,7 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
+	"log/slog"
 
 	"github.com/go-sql-driver/mysql"
 )
@@ -47,7 +47,7 @@ func (r *ReviewRepositoryImpl) GetAll() ([]*models.Review, error) {
 	query := "SELECT id, user_id, booking_id, hotel_id, comment, rating, created_at, updated_at, deleted_at, is_synced FROM reviews WHERE deleted_at IS NULL"
 	rows, err := r.db.Query(query)
 	if err != nil {
-		fmt.Println("Error fetching reviews:", err)
+		slog.Error("Error fetching reviews", "err", err)
 		return nil, err
 	}
 	defer rows.Close()
@@ -56,14 +56,14 @@ func (r *ReviewRepositoryImpl) GetAll() ([]*models.Review, error) {
 	for rows.Next() {
 		review := &models.Review{}
 		if err := rows.Scan(&review.Id, &review.UserId, &review.BookingId, &review.HotelId, &review.Comment, &review.Rating, &review.CreatedAt, &review.UpdatedAt, &review.DeletedAt, &review.IsSynced); err != nil {
-			fmt.Println("Error scanning review:", err)
+			slog.Error("Error scanning review", "err", err)
 			return nil, err
 		}
 		reviews = append(reviews, review)
 	}
 
 	if err := rows.Err(); err != nil {
-		fmt.Println("Error with rows:", err)
+		slog.Error("Error with rows", "err", err)
 		return nil, err
 	}
 
@@ -79,10 +79,10 @@ func (r *ReviewRepositoryImpl) GetByID(ctx context.Context, id int64) (*models.R
 
 	if err != nil {
 		if err == sql.ErrNoRows {
-			fmt.Println("No review found with the given ID")
+			slog.Debug("No review found with the given ID")
 			return nil, err
 		} else {
-			fmt.Println("Error scanning review:", err)
+			slog.ErrorContext(ctx, "Error scanning review", "err", err)
 			return nil, err
 		}
 	}
@@ -99,13 +99,13 @@ func (r *ReviewRepositoryImpl) Create(userId int64, bookingId int64, hotelId int
 		return nil, ErrBookingAlreadyReviewed
 	}
 	if err != nil {
-		fmt.Println("Error creating review:", err)
+		slog.Error("Error creating review", "err", err)
 		return nil, err
 	}
 
 	lastInsertID, rowErr := result.LastInsertId()
 	if rowErr != nil {
-		fmt.Println("Error getting last insert ID:", rowErr)
+		slog.Error("Error getting last insert ID", "err", rowErr)
 		return nil, rowErr
 	}
 
@@ -119,7 +119,7 @@ func (r *ReviewRepositoryImpl) Create(userId int64, bookingId int64, hotelId int
 		IsSynced:  false,
 	}
 
-	fmt.Println("Review created successfully:", review)
+	slog.Debug("Review created successfully", "value", review)
 	return review, nil
 }
 
@@ -132,17 +132,17 @@ func (r *ReviewRepositoryImpl) Update(ctx context.Context, id int64, userId int6
 	result, err := r.db.ExecContext(ctx, query, comment, rating, id, userId)
 
 	if err != nil {
-		fmt.Println("Error updating review:", err)
+		slog.ErrorContext(ctx, "Error updating review", "err", err)
 		return nil, err
 	}
 
 	rowsAffected, rowErr := result.RowsAffected()
 	if rowErr != nil {
-		fmt.Println("Error getting rows affected:", rowErr)
+		slog.ErrorContext(ctx, "Error getting rows affected", "err", rowErr)
 		return nil, rowErr
 	}
 	if rowsAffected == 0 {
-		fmt.Println("No rows were affected, review not found or already deleted")
+		slog.Debug("No rows were affected, review not found or already deleted")
 		return nil, ErrReviewNotFound
 	}
 
@@ -157,20 +157,20 @@ func (r *ReviewRepositoryImpl) Delete(ctx context.Context, id int64, userId int6
 	result, err := r.db.ExecContext(ctx, query, id, userId)
 
 	if err != nil {
-		fmt.Println("Error deleting review:", err)
+		slog.ErrorContext(ctx, "Error deleting review", "err", err)
 		return err
 	}
 
 	rowsAffected, rowErr := result.RowsAffected()
 	if rowErr != nil {
-		fmt.Println("Error getting rows affected:", rowErr)
+		slog.ErrorContext(ctx, "Error getting rows affected", "err", rowErr)
 		return rowErr
 	}
 	if rowsAffected == 0 {
-		fmt.Println("No rows were affected, review not found or already deleted")
+		slog.Debug("No rows were affected, review not found or already deleted")
 		return ErrReviewNotFound
 	}
-	fmt.Println("Review deleted successfully, rows affected:", rowsAffected)
+	slog.Debug("Review deleted successfully, rows affected", "value", rowsAffected)
 	return nil
 }
 
@@ -178,7 +178,7 @@ func (r *ReviewRepositoryImpl) GetByUserId(userId int64) ([]*models.Review, erro
 	query := "SELECT id, user_id, booking_id, hotel_id, comment, rating, created_at, updated_at, deleted_at, is_synced FROM reviews WHERE user_id = ? AND deleted_at IS NULL"
 	rows, err := r.db.Query(query, userId)
 	if err != nil {
-		fmt.Println("Error fetching reviews by user ID:", err)
+		slog.Error("Error fetching reviews by user ID", "err", err)
 		return nil, err
 	}
 	defer rows.Close()
@@ -187,14 +187,14 @@ func (r *ReviewRepositoryImpl) GetByUserId(userId int64) ([]*models.Review, erro
 	for rows.Next() {
 		review := &models.Review{}
 		if err := rows.Scan(&review.Id, &review.UserId, &review.BookingId, &review.HotelId, &review.Comment, &review.Rating, &review.CreatedAt, &review.UpdatedAt, &review.DeletedAt, &review.IsSynced); err != nil {
-			fmt.Println("Error scanning review:", err)
+			slog.Error("Error scanning review", "err", err)
 			return nil, err
 		}
 		reviews = append(reviews, review)
 	}
 
 	if err := rows.Err(); err != nil {
-		fmt.Println("Error with rows:", err)
+		slog.Error("Error with rows", "err", err)
 		return nil, err
 	}
 
@@ -205,7 +205,7 @@ func (r *ReviewRepositoryImpl) GetByHotelId(hotelId int64) ([]*models.Review, er
 	query := "SELECT id, user_id, booking_id, hotel_id, comment, rating, created_at, updated_at, deleted_at, is_synced FROM reviews WHERE hotel_id = ? AND deleted_at IS NULL"
 	rows, err := r.db.Query(query, hotelId)
 	if err != nil {
-		fmt.Println("Error fetching reviews by hotel ID:", err)
+		slog.Error("Error fetching reviews by hotel ID", "err", err)
 		return nil, err
 	}
 	defer rows.Close()
@@ -214,14 +214,14 @@ func (r *ReviewRepositoryImpl) GetByHotelId(hotelId int64) ([]*models.Review, er
 	for rows.Next() {
 		review := &models.Review{}
 		if err := rows.Scan(&review.Id, &review.UserId, &review.BookingId, &review.HotelId, &review.Comment, &review.Rating, &review.CreatedAt, &review.UpdatedAt, &review.DeletedAt, &review.IsSynced); err != nil {
-			fmt.Println("Error scanning review:", err)
+			slog.Error("Error scanning review", "err", err)
 			return nil, err
 		}
 		reviews = append(reviews, review)
 	}
 
 	if err := rows.Err(); err != nil {
-		fmt.Println("Error with rows:", err)
+		slog.Error("Error with rows", "err", err)
 		return nil, err
 	}
 
@@ -232,7 +232,7 @@ func (r *ReviewRepositoryImpl) GetByBookingId(bookingId int64) ([]*models.Review
 	query := "SELECT id, user_id, booking_id, hotel_id, comment, rating, created_at, updated_at, deleted_at, is_synced FROM reviews WHERE booking_id = ? AND deleted_at IS NULL"
 	rows, err := r.db.Query(query, bookingId)
 	if err != nil {
-		fmt.Println("Error fetching reviews by booking ID:", err)
+		slog.Error("Error fetching reviews by booking ID", "err", err)
 		return nil, err
 	}
 	defer rows.Close()
@@ -241,14 +241,14 @@ func (r *ReviewRepositoryImpl) GetByBookingId(bookingId int64) ([]*models.Review
 	for rows.Next() {
 		review := &models.Review{}
 		if err := rows.Scan(&review.Id, &review.UserId, &review.BookingId, &review.HotelId, &review.Comment, &review.Rating, &review.CreatedAt, &review.UpdatedAt, &review.DeletedAt, &review.IsSynced); err != nil {
-			fmt.Println("Error scanning review:", err)
+			slog.Error("Error scanning review", "err", err)
 			return nil, err
 		}
 		reviews = append(reviews, review)
 	}
 
 	if err := rows.Err(); err != nil {
-		fmt.Println("Error with rows:", err)
+		slog.Error("Error with rows", "err", err)
 		return nil, err
 	}
 

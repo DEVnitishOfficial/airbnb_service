@@ -4,6 +4,7 @@ import (
 	env "ReviewService/config/env"
 	"database/sql"
 	"fmt"
+	"log/slog"
 
 	"github.com/go-sql-driver/mysql"
 )
@@ -35,22 +36,22 @@ func SetupDB() (*sql.DB, error) {
 	cfg.TLSConfig = tlsMode
 
 	// The DSN contains the password, so log only the parts that are safe to show
-	fmt.Printf("Connecting to database: user=%s addr=%s db=%s tls=%s\n", cfg.User, cfg.Addr, cfg.DBName, tlsMode)
+	slog.Info("connecting to database", "user", cfg.User, "addr", cfg.Addr, "db", cfg.DBName, "tls", tlsMode)
 
 	db, err := sql.Open("mysql", cfg.FormatDSN())
 
 	if err != nil {
-		fmt.Println("Error connecting to database:", err)
+		slog.Error("Error connecting to database", "err", err)
 		return nil, err
 	}
 
-	fmt.Println(("Trying to connect to database..."))
+	slog.Debug("Trying to connect to database...")
 	pingErr := db.Ping()
 	if pingErr != nil {
-		fmt.Println("Error pinging database:", pingErr)
+		slog.Error("Error pinging database", "err", pingErr)
 		return nil, pingErr
 	}
-	fmt.Println("Connected to database successfully:", cfg.DBName)
+	slog.Debug("Connected to database successfully", "value", cfg.DBName)
 
 	return db, nil
 }

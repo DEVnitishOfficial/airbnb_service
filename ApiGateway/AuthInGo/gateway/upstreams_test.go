@@ -11,7 +11,7 @@ import (
 // clearUpstreamEnv starts each test from the defaults.
 func clearUpstreamEnv(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{HotelURLEnv, BookingURLEnv, ReviewURLEnv, AllowPlaintextEnv} {
+	for _, k := range []string{HotelURLEnv, BookingURLEnv, ReviewURLEnv, NotificationURLEnv, AllowPlaintextEnv} {
 		t.Setenv(k, "")
 	}
 }
@@ -23,7 +23,7 @@ func TestUpstreamsFromEnvUsesLocalDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := Upstreams{Hotel: DefaultHotelURL, Booking: DefaultBookingURL, Review: DefaultReviewURL}
+	want := Upstreams{Hotel: DefaultHotelURL, Booking: DefaultBookingURL, Review: DefaultReviewURL, Notification: DefaultNotificationURL}
 	if u != want {
 		t.Fatalf("got %+v, want %+v", u, want)
 	}
@@ -34,15 +34,17 @@ func TestUpstreamsFromEnvReadsEachService(t *testing.T) {
 	t.Setenv(HotelURLEnv, "https://hotel-service:3001")
 	t.Setenv(BookingURLEnv, "https://booking-service:3005/")
 	t.Setenv(ReviewURLEnv, "https://review.internal")
+	t.Setenv(NotificationURLEnv, "https://notification-service:3003")
 
 	u, err := UpstreamsFromEnv()
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	want := Upstreams{
-		Hotel:   "https://hotel-service:3001",
-		Booking: "https://booking-service:3005", // trailing slash dropped
-		Review:  "https://review.internal",
+		Hotel:        "https://hotel-service:3001",
+		Booking:      "https://booking-service:3005", // trailing slash dropped
+		Review:       "https://review.internal",
+		Notification: "https://notification-service:3003",
 	}
 	if u != want {
 		t.Fatalf("got %+v, want %+v", u, want)

@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"time"
 )
@@ -71,24 +72,24 @@ func NewReviewService(_reviewRepository db.ReviewRepository, bookings BookingLoo
 }
 
 func (r *ReviewServiceImpl) GetReviewById(ctx context.Context, id string) (*models.Review, error) {
-	fmt.Println("Fetching review in ReviewService")
+	slog.Debug("Fetching review in ReviewService")
 
 	idInt, err := strconv.ParseInt(id, 10, 64)
 	if err != nil {
-		fmt.Println("Error parsing review ID:", err)
+		slog.ErrorContext(ctx, "Error parsing review ID", "err", err)
 		return nil, fmt.Errorf("invalid review ID")
 	}
 
 	review, err := r.reviewRepository.GetByID(ctx, idInt)
 	if err != nil {
-		fmt.Println("Error fetching review:", err)
+		slog.ErrorContext(ctx, "Error fetching review", "err", err)
 		return nil, err
 	}
 	return review, nil
 }
 
 func (r *ReviewServiceImpl) CreateReview(ctx context.Context, payload *dto.CreateReviewRequestDTO) (*models.Review, error) {
-	fmt.Println("Creating review in ReviewService")
+	slog.Debug("Creating review in ReviewService")
 
 	// Validate rating range
 	if payload.Rating < 1 || payload.Rating > 5 {
@@ -102,11 +103,11 @@ func (r *ReviewServiceImpl) CreateReview(ctx context.Context, payload *dto.Creat
 	// Call the repository to create the review
 	review, err := r.reviewRepository.Create(payload.UserId, payload.BookingId, payload.HotelId, payload.Comment, payload.Rating)
 	if err != nil {
-		fmt.Println("Error creating review:", err)
+		slog.ErrorContext(ctx, "Error creating review", "err", err)
 		return nil, err
 	}
 
-	fmt.Println("Review created successfully:", review)
+	slog.Debug("Review created successfully", "value", review)
 	return review, nil
 }
 
@@ -155,7 +156,7 @@ func (r *ReviewServiceImpl) ownedReviewID(ctx context.Context, id string, userID
 }
 
 func (r *ReviewServiceImpl) UpdateReview(ctx context.Context, id string, userID int64, payload *dto.UpdateReviewRequestDTO) (*models.Review, error) {
-	fmt.Println("Updating review in ReviewService")
+	slog.Debug("Updating review in ReviewService")
 
 	idInt, err := r.ownedReviewID(ctx, id, userID)
 	if err != nil {
@@ -170,16 +171,16 @@ func (r *ReviewServiceImpl) UpdateReview(ctx context.Context, id string, userID 
 	// Call the repository to update the review
 	review, err := r.reviewRepository.Update(ctx, idInt, userID, payload.Comment, payload.Rating)
 	if err != nil {
-		fmt.Println("Error updating review:", err)
+		slog.ErrorContext(ctx, "Error updating review", "err", err)
 		return nil, err
 	}
 
-	fmt.Println("Review updated successfully:", review)
+	slog.Debug("Review updated successfully", "value", review)
 	return review, nil
 }
 
 func (r *ReviewServiceImpl) DeleteReview(ctx context.Context, id string, userID int64) error {
-	fmt.Println("Deleting review in ReviewService")
+	slog.Debug("Deleting review in ReviewService")
 
 	idInt, err := r.ownedReviewID(ctx, id, userID)
 	if err != nil {
@@ -188,54 +189,54 @@ func (r *ReviewServiceImpl) DeleteReview(ctx context.Context, id string, userID 
 
 	err = r.reviewRepository.Delete(ctx, idInt, userID)
 	if err != nil {
-		fmt.Println("Error deleting review:", err)
+		slog.ErrorContext(ctx, "Error deleting review", "err", err)
 		return err
 	}
 
-	fmt.Println("Review deleted successfully")
+	slog.Debug("Review deleted successfully")
 	return nil
 }
 
 func (r *ReviewServiceImpl) GetAllReviews() ([]*models.Review, error) {
-	fmt.Println("Fetching all reviews in ReviewService")
+	slog.Debug("Fetching all reviews in ReviewService")
 
 	reviews, err := r.reviewRepository.GetAll()
 	if err != nil {
-		fmt.Println("Error fetching reviews:", err)
+		slog.Error("Error fetching reviews", "err", err)
 		return nil, err
 	}
 	return reviews, nil
 }
 
 func (r *ReviewServiceImpl) GetReviewsByUserId(userId string) ([]*models.Review, error) {
-	fmt.Println("Fetching reviews by user ID in ReviewService")
+	slog.Debug("Fetching reviews by user ID in ReviewService")
 
 	userIdInt, err := strconv.ParseInt(userId, 10, 64)
 	if err != nil {
-		fmt.Println("Error parsing user ID:", err)
+		slog.Error("Error parsing user ID", "err", err)
 		return nil, fmt.Errorf("invalid user ID")
 	}
 
 	reviews, err := r.reviewRepository.GetByUserId(userIdInt)
 	if err != nil {
-		fmt.Println("Error fetching reviews by user ID:", err)
+		slog.Error("Error fetching reviews by user ID", "err", err)
 		return nil, err
 	}
 	return reviews, nil
 }
 
 func (r *ReviewServiceImpl) GetReviewsByHotelId(ctx context.Context, hotelId string, authHeader string) ([]*models.ReviewWithUser, error) {
-	fmt.Println("Fetching reviews by hotel ID in ReviewService")
+	slog.Debug("Fetching reviews by hotel ID in ReviewService")
 
 	hotelIdInt, err := strconv.ParseInt(hotelId, 10, 64)
 	if err != nil {
-		fmt.Println("Error parsing hotel ID:", err)
+		slog.ErrorContext(ctx, "Error parsing hotel ID", "err", err)
 		return nil, fmt.Errorf("invalid hotel ID")
 	}
 
 	reviews, err := r.reviewRepository.GetByHotelId(hotelIdInt)
 	if err != nil {
-		fmt.Println("Error fetching reviews by hotel ID:", err)
+		slog.ErrorContext(ctx, "Error fetching reviews by hotel ID", "err", err)
 		return nil, err
 	}
 	// Extract userIds
@@ -247,7 +248,7 @@ func (r *ReviewServiceImpl) GetReviewsByHotelId(ctx context.Context, hotelId str
 			userIds = append(userIds, rev.UserId)
 		}
 	}
-	fmt.Println("Extracted user IDs:", userIds)
+	slog.Debug("Extracted user IDs", "value", userIds)
 
 	// Call the user service
 	users, err := FetchUsersByIds(ctx, userIds, authHeader)
@@ -279,17 +280,17 @@ func (r *ReviewServiceImpl) GetReviewsByHotelId(ctx context.Context, hotelId str
 }
 
 func (r *ReviewServiceImpl) GetReviewsByBookingId(bookingId string) ([]*models.Review, error) {
-	fmt.Println("Fetching reviews by booking ID in ReviewService")
+	slog.Debug("Fetching reviews by booking ID in ReviewService")
 
 	bookingIdInt, err := strconv.ParseInt(bookingId, 10, 64)
 	if err != nil {
-		fmt.Println("Error parsing booking ID:", err)
+		slog.Error("Error parsing booking ID", "err", err)
 		return nil, fmt.Errorf("invalid booking ID")
 	}
 
 	reviews, err := r.reviewRepository.GetByBookingId(bookingIdInt)
 	if err != nil {
-		fmt.Println("Error fetching reviews by booking ID:", err)
+		slog.Error("Error fetching reviews by booking ID", "err", err)
 		return nil, err
 	}
 	return reviews, nil

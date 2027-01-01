@@ -4,6 +4,7 @@ import (
 	"AuthInGo/models"
 	"database/sql"
 	"fmt"
+	"log/slog"
 )
 
 // 1. Interface (The Contract)
@@ -68,14 +69,14 @@ func (r *RoleRepositoryImpl) GetById(id int64) (*models.Role, error) {
 
 	if err != nil {
 		if err == sql.ErrNoRows {
-			fmt.Println("No role found with the given id")
+			slog.Debug("No role found with the given id")
 			return nil, err
 		} else {
-			fmt.Println("Got error while fetching role", err)
+			slog.Error("Got error while fetching role", "err", err)
 			return nil, err
 		}
 	}
-	fmt.Println("Role fetched successfully:", role)
+	slog.Debug("Role fetched successfully", "value", role)
 	return role, nil
 }
 

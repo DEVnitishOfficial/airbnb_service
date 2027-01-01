@@ -1,20 +1,14 @@
 import { Job, UnrecoverableError, Worker } from "bullmq";
-import { z } from "zod";
-import { NotificationDTO } from "../dto/notification.dto";
+import { emailJobSchema, NotificationDTO } from "../dto/notification.dto";
 import { MAILER_QUEUE } from "../queues/mailer.queue";
 import { getRedisConnObject } from "../config/redis.config";
 import { EMAIL_PRODUCER } from "../producers/email.producer";
-import { renderMailTemplate, TEMPLATE_IDS } from "../template/template.handler";
+import { renderMailTemplate } from "../template/template.handler";
 import { sendEmail } from "../services/mailer.service";
 import logger from "../config/logger.config";
 
 // Jobs come from other services through Redis: checked before anything is sent
-export const emailJobSchema = z.object({
-  to: z.email().max(254),
-  subject: z.string().min(1).max(200),
-  templateId: z.enum(TEMPLATE_IDS),
-  params: z.record(z.string(), z.unknown()),
-});
+export { emailJobSchema };
 
 /** Renders and sends one email job. A malformed job is not retried. */
 export async function processEmailJob(job: Pick<Job, "name" | "data">) {

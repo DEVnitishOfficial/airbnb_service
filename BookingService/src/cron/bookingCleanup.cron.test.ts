@@ -2,16 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prisma = vi.hoisted(() => ({
   booking: { findMany: vi.fn(), updateMany: vi.fn() },
-  $disconnect: vi.fn(),
 }));
+// The run lock: free unless a test says another instance holds it
+const lock = vi.hoisted(() => ({ release: vi.fn(async () => {}) }));
+const redlock = vi.hoisted(() => ({ acquire: vi.fn() }));
 const task = vi.hoisted(() => ({ stop: vi.fn() }));
-vi.mock("@prisma/client", () => ({
-  PrismaClient: vi.fn(function PrismaClient() {
-    return prisma;
-  }),
-}));
+vi.mock("../prisma/client", () => ({ default: prisma }));
+vi.mock("../config/redis.config", () => ({ redlock }));
 vi.mock("node-cron", () => ({ default: { schedule: vi.fn(() => task) } }));
-vi.mock("../services/bookingEmails", () => ({ sendBookingEmail: vi.fn(async () => {}) }));
+vi.mock("../services/bookingEmails", () => ({ sendBookingEmail: vi.fn(async () => true) }));
 vi.mock("axios", () => ({ default: { post: vi.fn() } }));
 vi.mock("../config", () => ({
   serverConfig: {
@@ -21,13 +20,16 @@ vi.mock("../config", () => ({
 }));
 
 import axios from "axios";
+import { ExecutionError } from "redlock";
 import cron from "node-cron";
 import { sendBookingEmail } from "../services/bookingEmails";
 import {
   RELEASE_BATCH_SIZE,
   releaseExpiredBookings,
+  sendReviewReminders,
   startBookingCleanupCronJob,
   stopBookingCleanupCronJob,
+  withCleanupLock,
 } from "./bookingCleanup.cron";
 
 const now = new Date("2027-01-10T10:00:00Z");
@@ -43,6 +45,7 @@ const markReleased = (id: number) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  redlock.acquire.mockResolvedValue(lock);
   prisma.booking.updateMany.mockResolvedValue({ count: 1 });
   prisma.booking.findMany.mockResolvedValue([{ id: 11 }]);
   vi.mocked(axios.post).mockResolvedValue({ data: {} });
@@ -121,7 +124,7 @@ describe("releaseExpiredBookings", () => {
 });
 
 describe("stopBookingCleanupCronJob", () => {
-  it("stops scheduling, waits for the run in progress, then closes the database client", async () => {
+  it("stops scheduling and waits for the run in progress", async () => {
     startBookingCleanupCronJob();
     const scheduled = vi.mocked(cron.schedule).mock.calls[0][1] as () => Promise<void>;
 
@@ -138,14 +141,13 @@ describe("stopBookingCleanupCronJob", () => {
 
     expect(task.stop).toHaveBeenCalledTimes(1);
     expect(stopped).toBe(false);
-    expect(prisma.$disconnect).not.toHaveBeenCalled();
 
     finishExpiring();
     await run;
     await stopping;
-    // The run finished its work, including freeing the rooms, before the client closed
+    // The run finished its work, including freeing the rooms, before the stop returned
     expect(axios.post).toHaveBeenCalledWith(...releaseCall(11));
-    expect(prisma.$disconnect).toHaveBeenCalledTimes(1);
+    expect(stopped).toBe(true);
   });
 
   it("starts no run for a tick that fires after the stop", async () => {
@@ -158,5 +160,85 @@ describe("stopBookingCleanupCronJob", () => {
     await scheduled();
 
     expect(prisma.booking.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("sendReviewReminders", () => {
+  it("reminds guests of confirmed stays that are over, once each", async () => {
+    const stay = { id: 21, contactEmail: "guest@example.com" };
+    prisma.booking.findMany.mockResolvedValue([stay]);
+
+    await sendReviewReminders(now);
+
+    expect(prisma.booking.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: "CONFIRMED",
+          checkOutDate: { lt: now },
+          reviewReminderAt: null,
+          contactEmail: { not: null },
+        },
+      }),
+    );
+    expect(prisma.booking.updateMany).toHaveBeenCalledWith({
+      where: { id: 21, reviewReminderAt: null },
+      data: { reviewReminderAt: now },
+    });
+    expect(sendBookingEmail).toHaveBeenCalledWith("review-reminder", stay);
+  });
+
+  it("gives the claim back when the reminder could not be queued, so a later run retries", async () => {
+    prisma.booking.findMany.mockResolvedValue([{ id: 21, contactEmail: "guest@example.com" }]);
+    vi.mocked(sendBookingEmail).mockResolvedValueOnce(false);
+
+    await sendReviewReminders(now);
+
+    expect(prisma.booking.updateMany).toHaveBeenLastCalledWith({
+      where: { id: 21, reviewReminderAt: now },
+      data: { reviewReminderAt: null },
+    });
+  });
+
+  it("keeps the claim once the reminder is queued", async () => {
+    prisma.booking.findMany.mockResolvedValue([{ id: 21, contactEmail: "guest@example.com" }]);
+
+    await sendReviewReminders(now);
+
+    expect(prisma.booking.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not remind again when another run already claimed the booking", async () => {
+    prisma.booking.findMany.mockResolvedValue([{ id: 21 }]);
+    prisma.booking.updateMany.mockResolvedValue({ count: 0 });
+
+    await sendReviewReminders(now);
+
+    expect(sendBookingEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("withCleanupLock", () => {
+  it("runs the job while holding the lock, then releases it", async () => {
+    const job = vi.fn(async () => {});
+    await expect(withCleanupLock(job)).resolves.toBe(true);
+    expect(redlock.acquire).toHaveBeenCalledWith(["locks:booking-cleanup"], 55_000, {
+      retryCount: 0,
+    });
+    expect(job).toHaveBeenCalledTimes(1);
+    expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips the tick when another instance holds the lock", async () => {
+    redlock.acquire.mockRejectedValueOnce(new ExecutionError("held", []));
+    const job = vi.fn(async () => {});
+    await expect(withCleanupLock(job)).resolves.toBe(false);
+    expect(job).not.toHaveBeenCalled();
+  });
+
+  it("releases the lock when the job fails", async () => {
+    await expect(withCleanupLock(async () => Promise.reject(new Error("db down")))).rejects.toThrow(
+      "db down",
+    );
+    expect(lock.release).toHaveBeenCalledTimes(1);
   });
 });

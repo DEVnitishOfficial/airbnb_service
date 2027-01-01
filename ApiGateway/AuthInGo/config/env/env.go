@@ -1,7 +1,7 @@
 package config
 
 import (
-	"fmt"
+	"log/slog"
 	"os"
 	"strconv"
 
@@ -13,7 +13,7 @@ func Load() {
 	if err != nil {
 		// log the error if .env file is not found
 		// or if there is an error loading it
-		fmt.Println("Error loading .env file")
+		slog.Debug("Error loading .env file")
 	}
 }
 
@@ -39,7 +39,7 @@ func GetInt(key string, fallback int) int {
 	intValue, err := strconv.Atoi(value)
 
 	if err != nil {
-		fmt.Printf("Error converting %s to int: %v\n", value, err)
+		slog.Warn("env value is not an integer; using the default", "key", key, "err", err)
 		return fallback
 	}
 	return intValue
@@ -54,7 +54,7 @@ func GetBool(key string, fallback bool) bool {
 
 	boolValue, err := strconv.ParseBool(value)
 	if err != nil {
-		fmt.Printf("Error converting %s to bool: %v\n", value, err)
+		slog.Warn("env value is not a boolean; using the default", "key", key, "err", err)
 		return fallback
 	}
 	return boolValue

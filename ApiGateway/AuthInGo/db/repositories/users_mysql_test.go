@@ -7,6 +7,7 @@ package db
 // are skipped.
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -119,5 +120,41 @@ func TestCreateRollsBackWhenTheRoleCannotBeAssigned(t *testing.T) {
 
 	if _, err := users.Create("ann2", "ANN@example.com", "hash"); !errors.Is(err, ErrEmailTaken) {
 		t.Fatalf("duplicate email: got %v, want ErrEmailTaken", err)
+	}
+}
+
+func TestPromoteToAdmin(t *testing.T) {
+	db := openSignupDB(t)
+	if _, err := db.Exec("INSERT INTO roles (name) VALUES ('user')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewUserRepository(db).Create("ann", "ann@example.com", "hash"); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	// Without an admin role, the command must fail, not say "already an admin".
+	if _, err := PromoteToAdmin(ctx, db, "ann@example.com"); !errors.Is(err, ErrNoAdminRole) {
+		t.Fatalf("missing admin role: got %v, want ErrNoAdminRole", err)
+	}
+	if _, err := db.Exec("INSERT INTO roles (name) VALUES ('admin')"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := PromoteToAdmin(ctx, db, "nobody@example.com"); !errors.Is(err, ErrUserNotFound) {
+		t.Fatalf("unknown email: got %v, want ErrUserNotFound", err)
+	}
+	for i, want := range []bool{true, false} { // the second run is a no-op
+		promoted, err := PromoteToAdmin(ctx, db, "ann@example.com")
+		if err != nil || promoted != want {
+			t.Fatalf("run %d: promoted=%v err=%v, want promoted=%v", i+1, promoted, err, want)
+		}
+	}
+	var admins int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE r.name = 'admin'`).Scan(&admins); err != nil {
+		t.Fatal(err)
+	}
+	if admins != 1 {
+		t.Fatalf("%d admin role rows, want 1", admins)
 	}
 }

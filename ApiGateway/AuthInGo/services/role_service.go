@@ -3,7 +3,7 @@ package service
 import (
 	db "AuthInGo/db/repositories"
 	"AuthInGo/models"
-	"fmt"
+	"log/slog"
 )
 
 type RoleService interface {
@@ -26,67 +26,67 @@ func NewRoleService(_roleRepository db.RoleRepository) RoleService {
 }
 
 func (r *RoleServiceImpl) GetRoleByIdService(id int64) (*models.Role, error) {
-	fmt.Println("Fetching user role from service layer")
+	slog.Debug("Fetching user role from service layer")
 
 	role, error := r.roleRepository.GetById(id)
 
 	if error != nil {
-		fmt.Println("Got error while fetching role from service layer", error)
+		slog.Error("Got error while fetching role from service layer", "err", error)
 		return nil, error
 	}
 	return role, nil
 }
 
 func (r *RoleServiceImpl) GetRoleByNameService(name string) (*models.Role, error) {
-	fmt.Println("Fetching role by name from service layer")
+	slog.Debug("Fetching role by name from service layer")
 	role, err := r.roleRepository.GetRoleByName(name)
 	if err != nil {
-		fmt.Println("Got error while fetching role by name from service layer", err)
+		slog.Error("Got error while fetching role by name from service layer", "err", err)
 		return nil, err
 	}
-	fmt.Println("Role fetched successfully:", role)
+	slog.Debug("Role fetched successfully", "value", role)
 	return role, nil
 }
 
 func (r *RoleServiceImpl) GetAllRolesService() ([]*models.Role, error) {
-	fmt.Println("Fetching all roles from service layer")
+	slog.Debug("Fetching all roles from service layer")
 	roles, err := r.roleRepository.GetAllRoles()
 	if err != nil {
-		fmt.Println("Got error while fetching all roles from service layer", err)
+		slog.Error("Got error while fetching all roles from service layer", "err", err)
 		return nil, err
 	}
-	fmt.Println("All roles fetched successfully:", roles)
+	slog.Debug("All roles fetched successfully", "value", roles)
 	return roles, nil
 }
 
 func (r *RoleServiceImpl) CreateRoleService(name string, description string) (*models.Role, error) {
-	fmt.Println("Creating role in service layer")
+	slog.Debug("Creating role in service layer")
 	role, err := r.roleRepository.CreateRole(name, description)
 	if err != nil {
-		fmt.Println("Got error while creating role in service layer", err)
+		slog.Error("Got error while creating role in service layer", "err", err)
 		return nil, err
 	}
-	fmt.Println("Role created successfully:", role)
+	slog.Debug("Role created successfully", "value", role)
 	return role, nil
 }
 
 func (r *RoleServiceImpl) DeleteRoleByIdService(id int64) error {
-	fmt.Println("Deleting role in service layer")
+	slog.Debug("Deleting role in service layer")
 	err := r.roleRepository.DeleteRoleById(id)
 	if err != nil {
-		fmt.Println("Got error while deleting role in service layer", err)
+		slog.Error("Got error while deleting role in service layer", "err", err)
 		return err
 	}
 	return nil
 }
 
 func (r *RoleServiceImpl) UpdateRoleByIdService(id int64, name string, description string) (*models.Role, error) {
-	fmt.Println("Updating role in service layer")
+	slog.Debug("Updating role in service layer")
 	role, err := r.roleRepository.UpdateRoleById(id, name, description)
 	if err != nil {
-		fmt.Println("Got error while updating role in service layer", err)
+		slog.Error("Got error while updating role in service layer", "err", err)
 		return nil, err
 	}
-	fmt.Println("Role updated successfully:", role)
+	slog.Debug("Role updated successfully", "value", role)
 	return role, nil
 }

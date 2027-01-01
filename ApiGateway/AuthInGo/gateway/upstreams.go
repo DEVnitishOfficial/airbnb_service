@@ -14,15 +14,18 @@ type Upstreams struct {
 	Hotel   string
 	Booking string
 	Review  string
+	// Notification is called by the gateway itself (welcome mails), never proxied
+	Notification string
 }
 
 // Environment variables that set each upstream, and the local-development
 // default used when one is unset. In Docker or production each is set to the
 // service's own address (for example https://hotel-service:3001).
 const (
-	HotelURLEnv   = "HOTEL_SERVICE_URL"
-	BookingURLEnv = "BOOKING_SERVICE_URL"
-	ReviewURLEnv  = "REVIEW_SERVICE_URL"
+	HotelURLEnv        = "HOTEL_SERVICE_URL"
+	BookingURLEnv      = "BOOKING_SERVICE_URL"
+	ReviewURLEnv       = "REVIEW_SERVICE_URL"
+	NotificationURLEnv = "NOTIFICATION_SERVICE_URL"
 
 	// AllowPlaintextEnv, set to true, allows http:// upstreams on hosts other
 	// than localhost. Forwarded requests carry the caller's JWT and the internal
@@ -30,9 +33,10 @@ const (
 	// trusted (for example a Docker network on a single host).
 	AllowPlaintextEnv = "ALLOW_PLAINTEXT_SERVICE_URLS"
 
-	DefaultHotelURL   = "http://localhost:3001"
-	DefaultBookingURL = "http://localhost:3005"
-	DefaultReviewURL  = "http://localhost:8081"
+	DefaultHotelURL        = "http://localhost:3001"
+	DefaultBookingURL      = "http://localhost:3005"
+	DefaultReviewURL       = "http://localhost:8081"
+	DefaultNotificationURL = "http://localhost:3003"
 )
 
 // UpstreamsFromEnv reads each service's base URL, falling back to the local
@@ -52,6 +56,7 @@ func UpstreamsFromEnv() (Upstreams, error) {
 		{HotelURLEnv, DefaultHotelURL, &u.Hotel},
 		{BookingURLEnv, DefaultBookingURL, &u.Booking},
 		{ReviewURLEnv, DefaultReviewURL, &u.Review},
+		{NotificationURLEnv, DefaultNotificationURL, &u.Notification},
 	} {
 		origin, err := parseOrigin(envOr(f.env, f.fallback), allowPlaintext)
 		if err != nil {

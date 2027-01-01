@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"AuthInGo/logging"
+
 	"github.com/go-playground/validator/v10"
 )
 
@@ -82,11 +84,15 @@ func WriteJSONSuccessResponse(w http.ResponseWriter, status int, message string,
 
 // WriteJSONErrorResponse answers with the error envelope. err's text goes to
 // the client as details only for a 4xx (the client's mistake); a 5xx says
-// nothing about the server's internals.
+// nothing about the server's internals; its cause goes to the request's
+// access log line instead.
 func WriteJSONErrorResponse(w http.ResponseWriter, status int, message string, err error) error {
 	body := ErrorBody{Code: ErrorCode(status)}
 	if err != nil && status < 500 {
 		body.Details = err.Error()
+	}
+	if status >= 500 {
+		logging.RecordError(w, err)
 	}
 	return WriteJSONResponse(w, status, ErrorResponse{Success: false, Message: message, Error: body})
 }

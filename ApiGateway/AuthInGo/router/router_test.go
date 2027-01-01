@@ -22,17 +22,12 @@ import (
 
 // publicRoutes may be called without a token. Anything else must return 401.
 var publicRoutes = map[string]bool{
-	"GET /ping":                  true,
-	"GET /health":                true, // probes
-	"GET /ready":                 true,
-	"POST /signup":               true,
-	"POST /signin":               true,
-	"* /fakestoreService/*":      true, // audit S14: to be removed
-	"GET /fakestoreService/*":    true,
-	"POST /fakestoreService/*":   true,
-	"PUT /fakestoreService/*":    true,
-	"PATCH /fakestoreService/*":  true,
-	"DELETE /fakestoreService/*": true,
+	"GET /ping":         true,
+	"GET /health":       true, // probes
+	"GET /ready":        true,
+	"GET /openapi.yaml": true, // the API document
+	"POST /signup":      true,
+	"POST /signin":      true,
 }
 
 // adminOnly routes must return 403 to a signed-in user without the admin role.

@@ -1,5 +1,13 @@
 MIGRATIONS_FOLDER=db/migrations
-DB_URL=root:mysql@1234&?@tcp(127.0.0.1:3306)/Airbnb_Review_DB
+# The database to migrate, as a goose MySQL DSN. Set it in your shell; no
+# credentials are kept in this file:
+#   export DB_URL='user:password@tcp(127.0.0.1:3306)/DBNAME?parseTime=true'
+DB_URL ?=
+ifeq ($(strip $(DB_URL)),)
+ifneq ($(filter migrate-%,$(MAKECMDGOALS)),)
+$(error DB_URL is not set; export DB_URL='user:password@tcp(127.0.0.1:3306)/DBNAME')
+endif
+endif
 
 # Create a new migration -> gmake migrate-create name="create_entity_table
 migrate-create:
