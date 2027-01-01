@@ -4,7 +4,7 @@ import (
 	"AuthInGo/dto"
 	"AuthInGo/utils"
 	"context"
-	"fmt"
+	"log/slog"
 	"net/http"
 )
 
@@ -55,7 +55,7 @@ func RoleCreateRequestValidator(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload dto.CreateRoleRequestDto
 		if err := utils.ReadJSONBody(r, &payload); err != nil {
-			fmt.Println("error in reading json body", err)
+			slog.Error("error in reading json body", "err", err)
 			utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Invalid request body", err)
 			return
 		}
@@ -63,7 +63,7 @@ func RoleCreateRequestValidator(next http.Handler) http.Handler {
 			utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "validation failed", err)
 			return
 		}
-		fmt.Println("payload reveived for create role", payload)
+		slog.Debug("payload reveived for create role", "value", payload)
 		ctx := context.WithValue(r.Context(), "payload", payload)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -73,7 +73,7 @@ func RoleUpdateRequestValidator(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload dto.UpdateRoleRequestDto
 		if err := utils.ReadJSONBody(r, &payload); err != nil {
-			fmt.Println("error in reading json body", err)
+			slog.Error("error in reading json body", "err", err)
 			utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Invalid request body", err)
 			return
 		}
@@ -81,7 +81,7 @@ func RoleUpdateRequestValidator(next http.Handler) http.Handler {
 			utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "validation failed", err)
 			return
 		}
-		fmt.Println("payload reveived for update role", payload)
+		slog.Debug("payload reveived for update role", "value", payload)
 		ctx := context.WithValue(r.Context(), "payload", payload)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -91,7 +91,7 @@ func PermissionCreateRequestValidator(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload dto.CreatePermissionRequestDto
 		if err := utils.ReadJSONBody(r, &payload); err != nil {
-			fmt.Println("error in reading json body", err)
+			slog.Error("error in reading json body", "err", err)
 			utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Invalid request body", err)
 			return
 		}
@@ -99,7 +99,7 @@ func PermissionCreateRequestValidator(next http.Handler) http.Handler {
 			utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "validation failed", err)
 			return
 		}
-		fmt.Println("payload reveived for create Permission", payload)
+		slog.Debug("payload reveived for create Permission", "value", payload)
 		ctx := context.WithValue(r.Context(), "payload", payload)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -109,7 +109,7 @@ func PermissionUpdateRequestValidator(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload dto.UpdatePermissionRequestDto
 		if err := utils.ReadJSONBody(r, &payload); err != nil {
-			fmt.Println("error in reading json body", err)
+			slog.Error("error in reading json body", "err", err)
 			utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Invalid request body", err)
 			return
 		}
@@ -117,7 +117,7 @@ func PermissionUpdateRequestValidator(next http.Handler) http.Handler {
 			utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "validation failed", err)
 			return
 		}
-		fmt.Println("payload reveived for update permission", payload)
+		slog.Debug("payload reveived for update permission", "value", payload)
 		ctx := context.WithValue(r.Context(), "payload", payload)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -128,7 +128,7 @@ func AssignPermissionRequestValidator(next http.Handler) http.Handler {
 		var payload dto.AssignPermissionRequestDTO
 
 		if err := utils.ReadJSONBody(r, &payload); err != nil {
-			fmt.Println("error in reading json body", err)
+			slog.Error("error in reading json body", "err", err)
 			utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Invalid request body", err)
 			return
 		}
@@ -136,7 +136,7 @@ func AssignPermissionRequestValidator(next http.Handler) http.Handler {
 			utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "validation failed", err)
 			return
 		}
-		fmt.Println("payload received for assigning permission", payload)
+		slog.Debug("payload received for assigning permission", "value", payload)
 		ctx := context.WithValue(r.Context(), "payload", payload)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -147,7 +147,7 @@ func RemovePermissionRequestValidator(next http.Handler) http.Handler {
 		var payload dto.RemovePermissionRequestDTO
 
 		if err := utils.ReadJSONBody(r, &payload); err != nil {
-			fmt.Println("error in reading json body", err)
+			slog.Error("error in reading json body", "err", err)
 			utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Invalid request body", err)
 			return
 		}
@@ -155,7 +155,7 @@ func RemovePermissionRequestValidator(next http.Handler) http.Handler {
 			utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "validation failed", err)
 			return
 		}
-		fmt.Println("payload received for removing permission", payload)
+		slog.Debug("payload received for removing permission", "value", payload)
 		ctx := context.WithValue(r.Context(), "payload", payload)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

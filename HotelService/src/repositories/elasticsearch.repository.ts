@@ -1,13 +1,14 @@
 import esConfig from "../config/es.config";
 import { esClient } from "../lib/elasticsearch.client";
+import logger from "../config/logger.config";
 
 const INDEX = esConfig.index;
 
-console.log("request came for indexing");
+logger.debug("request came for indexing");
 
 export class ElasticsearchRepository {
   async indexHotel(doc: Record<string, any>) {
-    console.log("Indexing hotel document>>>:", doc);
+    logger.debug("Indexing hotel document", { doc });
     return esClient.index({
       index: INDEX,
       id: String(doc.id),
@@ -24,7 +25,7 @@ export class ElasticsearchRepository {
   }
 
   async deleteHotel(id: string | number) {
-    console.log(`Deleting hotel document with id: ${id}`);
+    logger.debug(`Deleting hotel document with id: ${id}`);
     return esClient
       .delete({
         index: INDEX,
@@ -43,7 +44,7 @@ export class ElasticsearchRepository {
   }
 
   async search<T = unknown>(body: Record<string, unknown>) {
-    console.log("Searching hotels with body:", body);
+    logger.debug("Searching hotels with body", { body });
     return esClient.search<T>({ index: INDEX, body });
   }
 }

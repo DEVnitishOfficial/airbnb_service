@@ -1,11 +1,14 @@
 package dto
 
-import "fmt"
+import (
+	"fmt"
+	"log/slog"
+)
 
 // Marshalling with validator
 // Generally we define struct property first capital letter so that it is publically abailable
 // and can access inside any package
-// But when we send the jsone we write it in small like {"email":"nkum@62@gmail.com"}
+// But when we send the jsone we write it in small like {"email":"user@example.com"}
 // so simply we can tell our decoder whenever anyone send data like ({"email","password"}) then
 // you have to map with sturct property like Email, Password etc.
 // and this is done using the concept of json Marshalling.
@@ -33,5 +36,15 @@ func (p CreateUserRequestDto) String() string {
 }
 
 func (p CreateUserRequestDto) GoString() string { return p.String() }
+
+// LogValue keeps the password out of structured logs too: slog's JSON handler
+// would otherwise marshal the struct, password field included.
+func (p LoginUserRequestDto) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("email", p.Email), slog.String("password", redacted))
+}
+
+func (p CreateUserRequestDto) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("username", p.Username), slog.String("email", p.Email), slog.String("password", redacted))
+}
 
 const redacted = "[REDACTED]"

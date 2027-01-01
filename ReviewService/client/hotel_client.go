@@ -1,6 +1,7 @@
 package clients
 
 import (
+	"ReviewService/logging"
 	"ReviewService/servicetoken"
 	"bytes"
 	"context"
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"time"
 )
@@ -46,12 +48,13 @@ func (c *HotelClient) GetHotelRating(ctx context.Context, hotelID int64) (*Hotel
 
 	url := fmt.Sprintf("%s/hotels/id/%d", c.BaseURL, hotelID)
 
-	fmt.Println("Fetching hotel rating from URL:", url)
+	slog.Debug("Fetching hotel rating from URL", "value", url)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("build hotel rating request: %w", err)
 	}
+	logging.Forward(req)
 	req.Header.Set(servicetoken.Header, c.internalToken)
 
 	resp, err := c.HttpClient.Do(req)
@@ -72,7 +75,7 @@ func (c *HotelClient) GetHotelRating(ctx context.Context, hotelID int64) (*Hotel
 	}
 
 	// print fetched data
-	fmt.Println("Fetched hotel rating data:", res.Data)
+	slog.Debug("Fetched hotel rating data", "value", res.Data)
 
 	return &res.Data, nil
 }
@@ -84,7 +87,7 @@ func (c *HotelClient) GetHotelRating(ctx context.Context, hotelID int64) (*Hotel
 func (c *HotelClient) UpdateHotelRating(ctx context.Context, hotelID int64, rating float64, count int64) error {
 	url := fmt.Sprintf("%s/hotels/%d/rating", c.BaseURL, hotelID)
 
-	fmt.Println("Updating hotel rating at URL:", url)
+	slog.Debug("Updating hotel rating at URL", "value", url)
 
 	payload := map[string]interface{}{
 		"rating":      rating,
@@ -99,6 +102,7 @@ func (c *HotelClient) UpdateHotelRating(ctx context.Context, hotelID int64, rati
 	if err != nil {
 		return fmt.Errorf("build hotel rating request: %w", err)
 	}
+	logging.Forward(req)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(servicetoken.Header, c.internalToken)
 
@@ -108,9 +112,8 @@ func (c *HotelClient) UpdateHotelRating(ctx context.Context, hotelID int64, rati
 	}
 	defer resp.Body.Close()
 
-	fmt.Println("Hotel service response status:", resp.Status)
-	bodyBytes, _ := io.ReadAll(resp.Body)
-	fmt.Println("Hotel service response data:", string(bodyBytes))
+	slog.Debug("hotel service answered a rating update", "status", resp.Status)
+	_, _ = io.Copy(io.Discard, resp.Body) // lets the connection be reused
 
 	if resp.StatusCode == http.StatusNotFound {
 		return fmt.Errorf("update rating of hotel %d: %w", hotelID, ErrHotelNotFound)

@@ -2,9 +2,10 @@ import { NextFunction, Request, Response } from "express";
 import { StatusCodes } from "http-status-codes";
 import { addRoomGenerationJobToQueue } from "../producers/roomGeneration.producer";
 import { getCorrelationId } from "../utils/helpers/request.helpers";
+import logger from "../config/logger.config";
 
 export async function generateRoomsController(req: Request, res: Response) {
-  console.log("request recieved at controller", req.body);
+  logger.debug("request recieved at controller", { body: req.body });
 
   const currentCorrelationId = getCorrelationId();
 

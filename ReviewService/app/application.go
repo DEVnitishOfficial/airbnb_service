@@ -6,6 +6,7 @@ import (
 	dbConfig "ReviewService/config/db"
 	config "ReviewService/config/env"
 	env "ReviewService/config/env"
+	"log/slog"
 
 	"ReviewService/controllers"
 	cronjob "ReviewService/cronJob"
@@ -77,7 +78,7 @@ func (app *Application) Run() (err error) {
 	db, err := dbConfig.SetupDB()
 
 	if err != nil {
-		fmt.Println("Error setting up database:", err)
+		slog.Error("Error setting up database", "err", err)
 		return err
 	}
 	// Runs after serve returns: requests and the cron finish before the pool closes
@@ -107,7 +108,7 @@ func (app *Application) Run() (err error) {
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", server.Addr, err)
 	}
-	fmt.Println("Starting Review Service on", app.Config.Addr)
+	slog.Debug("Starting Review Service on", "value", app.Config.Addr)
 
 	// Create dependent services
 	repository := repo.NewReviewRepositoryAggRating(db)

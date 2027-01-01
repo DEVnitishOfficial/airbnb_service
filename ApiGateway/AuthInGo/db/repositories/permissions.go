@@ -4,6 +4,7 @@ import (
 	"AuthInGo/models"
 	"database/sql"
 	"fmt"
+	"log/slog"
 )
 
 type PermissionRepository interface {
@@ -32,10 +33,10 @@ func (p *PermissionRepositoryImpl) GetPermissionById(id int64) (*models.Permissi
 	err := row.Scan(&permission.ID, &permission.PermissionName, &permission.Description, &permission.Resource, &permission.Action, &permission.CreatedAt, &permission.UpdatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			fmt.Println("No permission found with the given id")
+			slog.Debug("No permission found with the given id")
 			return nil, err
 		} else {
-			fmt.Println("Got error while fetching permission", err)
+			slog.Error("Got error while fetching permission", "err", err)
 			return nil, err
 		}
 	}
@@ -49,10 +50,10 @@ func (p *PermissionRepositoryImpl) GetPermissionByName(name string) (*models.Per
 	err := row.Scan(&permission.ID, &permission.PermissionName, &permission.Description, &permission.Resource, &permission.Action, &permission.CreatedAt, &permission.UpdatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			fmt.Println("No permission found with the given name")
+			slog.Debug("No permission found with the given name")
 			return nil, err
 		} else {
-			fmt.Println("Got error while fetching permission", err)
+			slog.Error("Got error while fetching permission", "err", err)
 			return nil, err
 		}
 	}
@@ -105,11 +106,11 @@ func (p *PermissionRepositoryImpl) DeletePermissionById(id int64) error {
 	}
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
-		fmt.Println("Got error while fetching rows affected", err)
+		slog.Error("Got error while fetching rows affected", "err", err)
 		return err
 	}
 	if rowsAffected == 0 {
-		fmt.Println("No permission deleted")
+		slog.Debug("No permission deleted")
 		return fmt.Errorf("no permission deleted")
 	}
 	return nil
@@ -119,12 +120,12 @@ func (p *PermissionRepositoryImpl) UpdatePermissionById(id int64, name string, d
 	query := "UPDATE permissions SET name = ?, description = ?, resource = ?, action = ? WHERE id = ?"
 	result, err := p.db.Exec(query, name, description, resource, action, id)
 	if err != nil {
-		fmt.Println("Got error while executing update command Exec")
+		slog.Debug("Got error while executing update command Exec")
 		return nil, err
 	}
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
-		fmt.Println("Got error while fetching rows affected", err)
+		slog.Error("Got error while fetching rows affected", "err", err)
 		return nil, err
 	}
 	if rowsAffected == 0 {

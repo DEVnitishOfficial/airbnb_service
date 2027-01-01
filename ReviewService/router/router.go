@@ -1,13 +1,13 @@
 package router
 
 import (
+	"ReviewService/logging"
 	"net/http"
 
 	"ReviewService/controllers"
 	"ReviewService/middlewares"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 )
 
 type Router interface {
@@ -20,8 +20,8 @@ func SetupRouter(internalToken string, ready http.Handler, ReviewRouter Router) 
 
 	chiRouter := chi.NewRouter()
 
-	// chiRouter.Use(middlewares.RequestLogger) // Middleware for logging requests
-	chiRouter.Use(middleware.Logger) // Built-in Chi middleware for logging requests
+	// Keeps the gateway's correlation id (or makes one) and logs each request as JSON
+	chiRouter.Use(logging.Correlation)
 
 	// chiRouter.Use(middlewares.RateLimitMiddleware)
 

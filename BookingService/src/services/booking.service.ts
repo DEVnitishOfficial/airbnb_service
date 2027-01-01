@@ -30,6 +30,7 @@ import { getAvailableRooms, updateBookingIdToRoom } from "../api/hotel.api";
 import axios from "axios";
 import { sendBookingEmail } from "./bookingEmails";
 import { ExecutionError } from "redlock";
+import logger, { errorField } from "../config/logger.config";
 
 // Bookings that still hold, or may hold, their rooms
 const ACTIVE_BOOKING_STATUSES: BookingStatus[] = ["PENDING", "CONFIRMED", "CHECKED_IN"];
@@ -133,7 +134,10 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
           // A 409 means HotelService rolled back: the booking holds no rooms, so
           // it is safe to cancel now. Keep the conflict even if the cancel fails.
           await cancelBooking(booking.id).catch((cancelError: unknown) => {
-            console.log("failed to cancel booking after a rejected reservation: ", cancelError);
+            logger.error(
+              "failed to cancel booking after a rejected reservation",
+              errorField(cancelError),
+            );
           });
           throw new ConflictError("These rooms were just booked by someone else");
         }
@@ -152,12 +156,12 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
       if (isAppError(error)) {
         throw error;
       }
-      console.log("error in creating booking : ", error);
+      logger.error("error in creating booking", errorField(error));
       throw new internalServerError("Failed to create the booking");
     } finally {
       // Free the rooms for the next request now rather than at the TTL
       await lock.release().catch((releaseError: unknown) => {
-        console.log("failed to release booking lock: ", releaseError);
+        logger.error("failed to release booking lock", errorField(releaseError));
       });
     }
   }

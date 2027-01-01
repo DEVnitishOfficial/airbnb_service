@@ -1,6 +1,7 @@
 package clients
 
 import (
+	"ReviewService/logging"
 	"ReviewService/servicetoken"
 	"context"
 	"encoding/json"
@@ -51,6 +52,7 @@ func (c *BookingClient) GetBooking(ctx context.Context, bookingID int64) (_ *Boo
 	if err != nil {
 		return nil, fmt.Errorf("build booking request: %w", err)
 	}
+	logging.Forward(req)
 	req.Header.Set(servicetoken.Header, c.internalToken)
 
 	resp, err := c.HttpClient.Do(req)

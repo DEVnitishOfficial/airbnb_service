@@ -7,6 +7,7 @@ import (
 	"ReviewService/utils"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -41,7 +42,7 @@ func NewReviewController(_reviewService services.ReviewService) *ReviewControlle
 }
 
 func (rc *ReviewController) GetReviewById(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("Fetching review by ID in ReviewController")
+	slog.Debug("Fetching review by ID in ReviewController")
 
 	reviewId := chi.URLParam(r, "id")
 	if reviewId == "" {
@@ -59,7 +60,7 @@ func (rc *ReviewController) GetReviewById(w http.ResponseWriter, r *http.Request
 		return
 	}
 	utils.WriteJsonSuccessResponse(w, http.StatusOK, "Review fetched successfully", review)
-	fmt.Println("Review fetched successfully:", review)
+	slog.Debug("Review fetched successfully", "value", review)
 }
 
 func (rc *ReviewController) CreateReview(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +73,7 @@ func (rc *ReviewController) CreateReview(w http.ResponseWriter, r *http.Request)
 	// The author is whoever the gateway authenticated, whatever the body says.
 	payload.UserId = userID
 
-	fmt.Println("Payload received:", payload)
+	slog.Debug("Payload received", "value", payload)
 
 	review, err := rc.ReviewService.CreateReview(r.Context(), &payload)
 
@@ -82,11 +83,11 @@ func (rc *ReviewController) CreateReview(w http.ResponseWriter, r *http.Request)
 	}
 
 	utils.WriteJsonSuccessResponse(w, http.StatusCreated, "Review created successfully", review)
-	fmt.Println("Review created successfully:", review)
+	slog.Debug("Review created successfully", "value", review)
 }
 
 func (rc *ReviewController) UpdateReview(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("Updating review in ReviewController")
+	slog.Debug("Updating review in ReviewController")
 
 	reviewId := chi.URLParam(r, "id")
 	if reviewId == "" {
@@ -102,7 +103,7 @@ func (rc *ReviewController) UpdateReview(w http.ResponseWriter, r *http.Request)
 
 	payload := r.Context().Value("payload").(dto.UpdateReviewRequestDTO)
 
-	fmt.Println("Payload received:", payload)
+	slog.Debug("Payload received", "value", payload)
 
 	review, err := rc.ReviewService.UpdateReview(r.Context(), reviewId, userID, &payload)
 
@@ -112,11 +113,11 @@ func (rc *ReviewController) UpdateReview(w http.ResponseWriter, r *http.Request)
 	}
 
 	utils.WriteJsonSuccessResponse(w, http.StatusOK, "Review updated successfully", review)
-	fmt.Println("Review updated successfully:", review)
+	slog.Debug("Review updated successfully", "value", review)
 }
 
 func (rc *ReviewController) DeleteReview(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("Deleting review in ReviewController")
+	slog.Debug("Deleting review in ReviewController")
 
 	reviewId := chi.URLParam(r, "id")
 	if reviewId == "" {
@@ -138,11 +139,11 @@ func (rc *ReviewController) DeleteReview(w http.ResponseWriter, r *http.Request)
 	}
 
 	utils.WriteJsonSuccessResponse(w, http.StatusOK, "Review deleted successfully", nil)
-	fmt.Println("Review deleted successfully")
+	slog.Debug("Review deleted successfully")
 }
 
 func (rc *ReviewController) GetAllReviews(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("Fetching all reviews in ReviewController")
+	slog.Debug("Fetching all reviews in ReviewController")
 
 	reviews, err := rc.ReviewService.GetAllReviews()
 	if err != nil {
@@ -151,11 +152,11 @@ func (rc *ReviewController) GetAllReviews(w http.ResponseWriter, r *http.Request
 	}
 
 	utils.WriteJsonSuccessResponse(w, http.StatusOK, "Reviews fetched successfully", reviews)
-	fmt.Println("Reviews fetched successfully, count:", len(reviews))
+	slog.Debug("reviews fetched", "count", len(reviews))
 }
 
 func (rc *ReviewController) GetReviewsByUserId(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("Fetching reviews by user ID in ReviewController")
+	slog.Debug("Fetching reviews by user ID in ReviewController")
 
 	id, ok := idQuery(w, r, "userId", "User ID")
 	if !ok {
@@ -170,11 +171,11 @@ func (rc *ReviewController) GetReviewsByUserId(w http.ResponseWriter, r *http.Re
 	}
 
 	utils.WriteJsonSuccessResponse(w, http.StatusOK, "Reviews fetched successfully", reviews)
-	fmt.Println("Reviews fetched successfully for user ID:", id, "count:", len(reviews))
+	slog.Debug("reviews fetched", "userId", id, "count", len(reviews))
 }
 
 func (rc *ReviewController) GetReviewsByHotelId(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("Fetching reviews by hotel ID in ReviewController")
+	slog.Debug("Fetching reviews by hotel ID in ReviewController")
 
 	// Forwarded to the auth service; never log it, it is the caller's credential.
 	authHeader := r.Header.Get("Authorization")
@@ -192,11 +193,11 @@ func (rc *ReviewController) GetReviewsByHotelId(w http.ResponseWriter, r *http.R
 	}
 
 	utils.WriteJsonSuccessResponse(w, http.StatusOK, "Reviews fetched successfully", reviews)
-	fmt.Println("Reviews fetched successfully for hotel ID:", id, "count:", len(reviews))
+	slog.Debug("reviews fetched", "hotelId", id, "count", len(reviews))
 }
 
 func (rc *ReviewController) GetReviewsByBookingId(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("Fetching reviews by booking ID in ReviewController")
+	slog.Debug("Fetching reviews by booking ID in ReviewController")
 
 	id, ok := idQuery(w, r, "bookingId", "Booking ID")
 	if !ok {
@@ -211,7 +212,7 @@ func (rc *ReviewController) GetReviewsByBookingId(w http.ResponseWriter, r *http
 	}
 
 	utils.WriteJsonSuccessResponse(w, http.StatusOK, "Reviews fetched successfully", reviews)
-	fmt.Println("Reviews fetched successfully for booking ID:", id, "count:", len(reviews))
+	slog.Debug("reviews fetched", "bookingId", id, "count", len(reviews))
 }
 
 // writeCreateReviewError maps why a review was refused to a status code.
@@ -230,7 +231,7 @@ func writeCreateReviewError(w http.ResponseWriter, err error) {
 		utils.WriteJsonErrorResponse(w, http.StatusConflict, message, err)
 	default:
 		// BookingService or database details stay in the logs, not in the response.
-		fmt.Println(message+":", err)
+		slog.Error(message, "err", err)
 		utils.WriteJsonErrorResponse(w, http.StatusInternalServerError, message, errors.New("internal error"))
 	}
 }
@@ -246,7 +247,7 @@ func writeOwnedReviewError(w http.ResponseWriter, message string, err error) {
 		utils.WriteJsonErrorResponse(w, http.StatusForbidden, message, err)
 	default:
 		// Database details stay in the logs, not in the response.
-		fmt.Println(message+":", err)
+		slog.Error(message, "err", err)
 		utils.WriteJsonErrorResponse(w, http.StatusInternalServerError, message, errors.New("internal error"))
 	}
 }

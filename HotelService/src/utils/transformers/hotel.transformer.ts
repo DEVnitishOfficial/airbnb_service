@@ -1,7 +1,8 @@
 import { HotelRecord } from "../../dto/hotel.dto";
+import logger from "../../config/logger.config";
 
 export function transformHotelToESDoc(hotelRecord: HotelRecord) {
-  console.log("hotelData received for transormation>>>>", hotelRecord);
+  logger.debug("hotelData received for transormation", { hotelRecord });
   return {
     id: String(hotelRecord.id),
     name: hotelRecord.name,

@@ -11,6 +11,7 @@ import (
 	"AuthInGo/utils"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 )
 
@@ -48,7 +49,7 @@ func NewUserController(_userService services.UserService) *UserController {
 
 func (uc *UserController) GetAllUserController(w http.ResponseWriter, r *http.Request) {
 
-	fmt.Println("GetAllUserService called from the controller layer")
+	slog.Debug("GetAllUserService called from the controller layer")
 	user, err := uc.userService.GetAllUserService()
 
 	if err != nil {
@@ -99,7 +100,7 @@ func (uc *UserController) writeUser(w http.ResponseWriter, userId string) {
 }
 
 func (uc *UserController) CreateUser(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("CreateUser is called in UserController")
+	slog.Debug("CreateUser is called in UserController")
 
 	payload := r.Context().Value("payload").(dto.CreateUserRequestDto)
 
@@ -111,7 +112,7 @@ func (uc *UserController) CreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		// Database details stay in the logs, not in the response
-		fmt.Println("Failed to create user:", err)
+		slog.Error("Failed to create user", "err", err)
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to create user", errors.New("internal error"))
 		return
 	}
@@ -120,7 +121,7 @@ func (uc *UserController) CreateUser(w http.ResponseWriter, r *http.Request) {
 
 func (uc *UserController) LoginUser(w http.ResponseWriter, r *http.Request) {
 
-	fmt.Println("LoginUser is called in UserController")
+	slog.Debug("LoginUser is called in UserController")
 
 	payload := r.Context().Value("payload").(dto.LoginUserRequestDto)
 
@@ -131,7 +132,7 @@ func (uc *UserController) LoginUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		fmt.Println("Failed to login user:", err)
+		slog.Error("Failed to login user", "err", err)
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to login user", errors.New("internal error"))
 		return
 	}
@@ -142,13 +143,13 @@ func (uc *UserController) LoginUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (uc *UserController) GetBulkUserInfoByIdsController(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("GetBulkUserInfoByIdsController is called in UserController")
+	slog.Debug("GetBulkUserInfoByIdsController is called in UserController")
 
 	// Extract user IDs from the request body (as JSON array)
 	var userIds []int64
 	err := utils.ReadJSONBody(r, &userIds)
 
-	fmt.Println("User IDs received in controller:", userIds)
+	slog.Debug("User IDs received in controller", "value", userIds)
 
 	if err != nil {
 		utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Invalid request payload", err)

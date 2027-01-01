@@ -3,6 +3,7 @@ package main
 import (
 	"ReviewService/app"
 	config "ReviewService/config/env"
+	"ReviewService/logging"
 	"log"
 	"os"
 
@@ -10,7 +11,7 @@ import (
 )
 
 func main() {
-	log.Println("Loading environment variables from .env file")
+	logging.Setup() // JSON logs; LOG_LEVEL picks the level
 	config.Load()
 	cfg := app.NewConfig()
 

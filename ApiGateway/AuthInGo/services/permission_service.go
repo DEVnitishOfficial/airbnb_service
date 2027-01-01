@@ -3,7 +3,7 @@ package service
 import (
 	db "AuthInGo/db/repositories"
 	"AuthInGo/models"
-	"fmt"
+	"log/slog"
 )
 
 // similir to typescript interface
@@ -30,74 +30,74 @@ func NewPermissionService(_permissionRepository db.PermissionRepository) Permiss
 }
 
 func (p *PermissionServiceImpl) GetPermissionByIdService(id int64) (*models.Permission, error) {
-	fmt.Println("Fetching permission using id from service layer")
+	slog.Debug("Fetching permission using id from service layer")
 
 	permission, error := p.permissionRepository.GetPermissionById(id)
 
 	if error != nil {
-		fmt.Println("Got error while fetching permisssion from service layer", error)
+		slog.Error("Got error while fetching permission from service layer", "err", error)
 		return nil, error
 	}
 	return permission, nil
 }
 
 func (p *PermissionServiceImpl) GetPermissionByNameService(name string) (*models.Permission, error) {
-	fmt.Println("Fetching permission using name from service layer")
+	slog.Debug("Fetching permission using name from service layer")
 
 	permission, error := p.permissionRepository.GetPermissionByName(name)
 
 	if error != nil {
-		fmt.Println("Got error while fetching permisssion from service layer", error)
+		slog.Error("Got error while fetching permission from service layer", "err", error)
 		return nil, error
 	}
 	return permission, nil
 }
 
 func (p *PermissionServiceImpl) GetAllPermissionsService() ([]*models.Permission, error) {
-	fmt.Println("Fetching all permission from the service layer")
+	slog.Debug("Fetching all permission from the service layer")
 
 	allPermission, error := p.permissionRepository.GetAllPermissions()
 
 	if error != nil {
-		fmt.Println("Got error while fetching permission from service layer")
+		slog.Debug("Got error while fetching permission from service layer")
 		return nil, error
 	}
-	fmt.Println("All permissions fetched successfully", allPermission)
+	slog.Debug("All permissions fetched successfully", "value", allPermission)
 	return allPermission, nil
 }
 
 func (p *PermissionServiceImpl) CreatePermissionService(name string, description string, resource string, action string) (*models.Permission, error) {
-	fmt.Println("create permission called in service layer")
+	slog.Debug("create permission called in service layer")
 	createdPermission, error := p.permissionRepository.CreatePermission(name, description, resource, action)
 
 	if error != nil {
-		fmt.Println("Got error while creating permission form service layer")
+		slog.Debug("Got error while creating permission form service layer")
 		return nil, error
 	}
 
-	fmt.Println("Permission created successfully")
+	slog.Debug("Permission created successfully")
 	return createdPermission, nil
 }
 
 func (p *PermissionServiceImpl) UpdatePermissionByIdService(id int64, name string, description string, resource string, action string) (*models.Permission, error) {
-	fmt.Println("Update permission called in service layer")
+	slog.Debug("Update permission called in service layer")
 	updatedPermission, error := p.permissionRepository.UpdatePermissionById(id, name, description, resource, action)
 
 	if error != nil {
-		fmt.Println("Got error while updating permission from service layer")
+		slog.Debug("Got error while updating permission from service layer")
 		return nil, error
 	}
 
-	fmt.Println("Permission updated successfully")
+	slog.Debug("Permission updated successfully")
 	return updatedPermission, nil
 }
 
 func (p *PermissionServiceImpl) DeletePermissionByIdService(id int64) error {
-	fmt.Println("Delete permission called in service layer")
+	slog.Debug("Delete permission called in service layer")
 	error := p.permissionRepository.DeletePermissionById(id)
 
 	if error != nil {
-		fmt.Println("Got error while deleting permission from service layer", error)
+		slog.Error("Got error while deleting permission from service layer", "err", error)
 		return error
 	}
 	return nil

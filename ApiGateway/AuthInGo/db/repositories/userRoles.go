@@ -4,6 +4,7 @@ import (
 	"AuthInGo/models"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"strings"
 )
 
@@ -123,7 +124,7 @@ func (u *UserRoleRepositoryImpl) HasAllRoles(userId int64, roleNames []string) (
 		return true, nil // If no roles are specified, return true
 	}
 
-	fmt.Println("roleNames in repository layer:", roleNames)
+	slog.Debug("roleNames in repository layer", "value", roleNames)
 
 	// 1. Construct the placeholders for the IN clause
 	// e.g., if len(roleNames) is 3, this creates "?,?,?"
@@ -157,7 +158,7 @@ func (u *UserRoleRepositoryImpl) HasAllRoles(userId int64, roleNames []string) (
 	var hasAllRoles bool
 	if err := row.Scan(&hasAllRoles); err != nil {
 		if err == sql.ErrNoRows {
-			fmt.Println("No rows returned from query, user does not have all roles.")
+			slog.Debug("No rows returned from query, user does not have all roles.")
 			return false, nil
 		}
 		return false, err
@@ -201,7 +202,7 @@ func (u *UserRoleRepositoryImpl) HasAnyRole(userId int64, roleNames []string) (b
 		return false, err // Return any other error
 	}
 
-	fmt.Println("hasAnyRole", hasAnyRole)
+	slog.Debug("hasAnyRole", "value", hasAnyRole)
 
 	return hasAnyRole, nil
 }

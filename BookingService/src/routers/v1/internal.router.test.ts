@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../repositories/booking.repository", () => ({ getBookingById: vi.fn() }));
 vi.mock("../../config/logger.config", () => ({
-  default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), log: vi.fn() },
+  errorField: (e: unknown) => ({ error: String(e) }),
 }));
 
 import { getBookingById } from "../../repositories/booking.repository";

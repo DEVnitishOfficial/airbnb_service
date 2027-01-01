@@ -3,7 +3,7 @@ package utils
 import (
 	"AuthInGo/requestctx"
 	"AuthInGo/servicetoken"
-	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -18,7 +18,7 @@ func ProxyToService(targetBaseUrl string, pathPrefix string, internalToken strin
 	target, err := url.Parse(targetBaseUrl)
 
 	if err != nil {
-		fmt.Println("Error parsing target URL:", err)
+		slog.Error("Error parsing target URL", "err", err)
 		return nil
 	}
 
@@ -30,10 +30,10 @@ func ProxyToService(targetBaseUrl string, pathPrefix string, internalToken strin
 		originalDirector(r)
 
 		originalPath := r.URL.Path
-		fmt.Println("Original Path:", originalPath)
+		slog.Debug("Original Path", "value", originalPath)
 
 		strippedPath := strings.TrimPrefix(originalPath, pathPrefix)
-		fmt.Println("Stripped Path:", strippedPath)
+		slog.Debug("Stripped Path", "value", strippedPath)
 
 		r.URL.Host = target.Host
 		r.URL.Path = target.Path + strippedPath // here target.Path is usually empty unless targetBaseUrl has some path
