@@ -1,0 +1,673 @@
+openapi: 3.0.3
+info:
+  title: Airbnb service API
+  version: 1.0.0
+  description: |
+    The public API, served by the gateway. Every response uses one envelope:
+    `{ success: true, message, data }` or
+    `{ success: false, message, error: { code, details? } }`. `error.code` is stable
+    (BAD_REQUEST, VALIDATION_FAILED, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT,
+    RATE_LIMITED, UNAVAILABLE, INTERNAL_ERROR); `message` is for people.
+
+    Sign in with `POST /signin` and send the token as `Authorization: Bearer <token>`.
+    Routes marked admin need the admin role; "self or admin" routes also accept the
+    user the path or query names. Requests are rate limited per client (429 with
+    Retry-After); sign-in and sign-up have a stricter limit.
+
+    Every response carries `X-Correlation-ID`. Send your own (8-64 characters of
+    letters, digits, `.`, `_`, `:`, `-`) to follow a request through the services' logs.
+servers:
+  - url: http://localhost:3000
+security:
+  - bearer: []
+tags:
+  - name: system
+  - name: auth
+  - name: users
+  - name: roles
+  - name: permissions
+  - name: hotels
+  - name: rooms
+  - name: bookings
+  - name: reviews
+paths:
+  /ping:
+    get:
+      tags: [system]
+      summary: Liveness check of the gateway
+      security: []
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+  /health:
+    get:
+      tags: [system]
+      summary: Liveness probe
+      security: []
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+  /ready:
+    get:
+      tags: [system]
+      summary: Readiness probe (the gateway's database is reachable)
+      security: []
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "503": { $ref: "#/components/responses/Error" }
+  /openapi.yaml:
+    get:
+      tags: [system]
+      summary: This document
+      security: []
+      responses:
+        "200":
+          description: The OpenAPI document
+          content:
+            application/yaml: {}
+
+  /signup:
+    post:
+      tags: [auth]
+      summary: Create an account (gets the user role; a welcome mail is queued)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, email, password]
+              properties:
+                username: { type: string, minLength: 3, maxLength: 20 }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+      responses:
+        "201": { $ref: "#/components/responses/User" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { description: The email is taken, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { $ref: "#/components/responses/Error" }
+  /signin:
+    post:
+      tags: [auth]
+      summary: Sign in; data is the access token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Success"
+                  - type: object
+                    properties:
+                      data: { type: string, description: JWT access token }
+        "401": { description: Wrong email or password (the same answer for both), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { $ref: "#/components/responses/Error" }
+
+  /profile:
+    get:
+      tags: [users]
+      summary: The signed-in user
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        "401": { $ref: "#/components/responses/Error" }
+  /getbyid:
+    get:
+      tags: [users]
+      summary: A user by id (self or admin)
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: integer } }
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /alluser:
+    get:
+      tags: [users]
+      summary: All users (admin)
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "403": { $ref: "#/components/responses/Error" }
+  /getbulkinfobyids:
+    post:
+      tags: [users]
+      summary: Usernames for a list of user ids (any signed-in user; no emails)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids: { type: array, items: { type: integer } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /role/create:
+    post:
+      tags: [roles]
+      summary: Create a role (admin)
+      requestBody: { $ref: "#/components/requestBodies/Role" }
+      responses: { "201": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Error" } }
+  /role/getall:
+    get:
+      tags: [roles]
+      summary: All roles (admin)
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /role/getbyid/{id}:
+    get:
+      tags: [roles]
+      summary: A role by id (admin)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } }
+  /role/getbyname/{name}:
+    get:
+      tags: [roles]
+      summary: A role by name (admin)
+      parameters: [{ name: name, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } }
+  /role/updatebyid/{id}:
+    put:
+      tags: [roles]
+      summary: Update a role (admin)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody: { $ref: "#/components/requestBodies/Role" }
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /role/deletebyid/{id}:
+    delete:
+      tags: [roles]
+      summary: Delete a role (admin)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+
+  /permission/create:
+    post:
+      tags: [permissions]
+      summary: Create a permission (admin)
+      requestBody: { $ref: "#/components/requestBodies/Permission" }
+      responses: { "201": { $ref: "#/components/responses/Ok" } }
+  /permission/getall:
+    get:
+      tags: [permissions]
+      summary: All permissions (admin)
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /permission/getbyid/{id}:
+    get:
+      tags: [permissions]
+      summary: A permission by id (admin)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /permission/getbyname/{name}:
+    get:
+      tags: [permissions]
+      summary: A permission by name (admin)
+      parameters: [{ name: name, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /permission/updatebyid/{id}:
+    put:
+      tags: [permissions]
+      summary: Update a permission (admin)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody: { $ref: "#/components/requestBodies/Permission" }
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /permission/deletebyid/{id}:
+    delete:
+      tags: [permissions]
+      summary: Delete a permission (admin)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+
+  /rolepermission/getall:
+    get:
+      tags: [roles]
+      summary: Every role's permissions (admin)
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /rolepermission/getbyid/{id}:
+    get:
+      tags: [roles]
+      summary: A role-permission link by id (admin)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /rolepermission/getbyroleid/{id}:
+    get:
+      tags: [roles]
+      summary: A role's permissions (admin)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /rolepermission/addbyroleid/{id}:
+    post:
+      tags: [roles]
+      summary: Give a role a permission (admin)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody: { $ref: "#/components/requestBodies/PermissionId" }
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /rolepermission/removebyroleid/{id}:
+    post:
+      tags: [roles]
+      summary: Take a permission from a role (admin)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody: { $ref: "#/components/requestBodies/PermissionId" }
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+
+  /userrole/getallusersandtheirroles:
+    get:
+      tags: [roles]
+      summary: Every user with their roles (admin)
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /userrole/getbyuserid/{id}:
+    get:
+      tags: [roles]
+      summary: A user's roles (self or admin)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /userrole/{userId}/assignrole/{roleId}:
+    post:
+      tags: [roles]
+      summary: Give a user a role (admin)
+      parameters: [{ $ref: "#/components/parameters/UserId" }, { name: roleId, in: path, required: true, schema: { type: integer } }]
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /userrole/{userId}/removerole/{roleId}:
+    post:
+      tags: [roles]
+      summary: Take a role from a user (admin)
+      parameters: [{ $ref: "#/components/parameters/UserId" }, { name: roleId, in: path, required: true, schema: { type: integer } }]
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /userrole/{userId}/hasrole/{roleName}:
+    get:
+      tags: [roles]
+      summary: Whether a user has a role (self or admin)
+      parameters: [{ $ref: "#/components/parameters/UserId" }, { name: roleName, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /userrole/{userId}/hasallroles:
+    get:
+      tags: [roles]
+      summary: Whether a user has every listed role (self or admin)
+      parameters: [{ $ref: "#/components/parameters/UserId" }, { $ref: "#/components/parameters/RoleNames" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /userrole/{userId}/hasanyrole:
+    get:
+      tags: [roles]
+      summary: Whether a user has any listed role (self or admin)
+      parameters: [{ $ref: "#/components/parameters/UserId" }, { $ref: "#/components/parameters/RoleNames" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+
+  /hotelService/api/v1/hotels:
+    post:
+      tags: [hotels]
+      summary: Create a hotel (admin; the caller becomes its owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [name, address, location]
+                  properties:
+                    name: { type: string, minLength: 1 }
+                    address: { type: string, minLength: 1 }
+                    location: { type: string, minLength: 1 }
+                - $ref: "#/components/schemas/ListingFields"
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/Error" }
+  /hotelService/api/v1/hotels/allhotel:
+    get:
+      tags: [hotels]
+      summary: One page of hotels, oldest first
+      parameters: [{ $ref: "#/components/parameters/Page" }, { $ref: "#/components/parameters/Limit" }]
+      responses: { "200": { $ref: "#/components/responses/Page" } }
+  /hotelService/api/v1/hotels/search:
+    get:
+      tags: [hotels]
+      summary: Search hotels, best rated first
+      parameters:
+        - { name: q, in: query, description: Words in the name or address, schema: { type: string, maxLength: 100 } }
+        - { name: location, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: minRating, in: query, schema: { type: number, minimum: 0, maximum: 5 } }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses: { "200": { $ref: "#/components/responses/Page" } }
+  /hotelService/api/v1/hotels/id/{id}:
+    get:
+      tags: [hotels]
+      summary: A hotel with its rooms
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } }
+  /hotelService/api/v1/hotels/updateById/{id}:
+    put:
+      tags: [hotels]
+      summary: Change a hotel's fields (admin; at least one field)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  properties:
+                    name: { type: string, minLength: 1 }
+                    address: { type: string, minLength: 1 }
+                    location: { type: string, minLength: 1 }
+                - $ref: "#/components/schemas/ListingFields"
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } }
+  /hotelService/api/v1/hotels/deleteById/{id}:
+    delete:
+      tags: [hotels]
+      summary: Delete a hotel with its room types and nights (admin; bookings keep working)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } }
+  /hotelService/api/v1/room-categories:
+    post:
+      tags: [rooms]
+      summary: Add a room type to a hotel (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hotelId, roomType, price, roomCount]
+              properties:
+                hotelId: { type: integer, minimum: 1 }
+                roomType: { type: string, enum: [SINGLE, DOUBLE, FAMILY, DELUXE, SUITE] }
+                price: { type: integer, minimum: 1, description: "Per night, whole currency units" }
+                roomCount: { type: integer, minimum: 1, maximum: 1000 }
+      responses: { "201": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } }
+  /hotelService/api/v1/room-categories/hotel/{hotelId}:
+    get:
+      tags: [rooms]
+      summary: A hotel's room types
+      parameters: [{ name: hotelId, in: path, required: true, schema: { type: integer } }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } }
+  /hotelService/api/v1/room-categories/{id}:
+    get:
+      tags: [rooms]
+      summary: A room type
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } }
+    delete:
+      tags: [rooms]
+      summary: Delete a room type and its nights (admin)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } }
+  /hotelService/api/v1/room-generation:
+    post:
+      tags: [rooms]
+      summary: Queue creation of nights for a room type (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roomCategoryId, startDate, endDate]
+              properties:
+                roomCategoryId: { type: integer, minimum: 1 }
+                startDate: { type: string, format: date-time }
+                endDate: { type: string, format: date-time }
+                priceOverride: { type: number, minimum: 0, exclusiveMinimum: true }
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /hotelService/api/v1/rooms/available:
+    post:
+      tags: [rooms]
+      summary: Free nights of a room type for a stay
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roomCategoryId, checkInDate, checkOutDate]
+              properties:
+                roomCategoryId: { type: integer }
+                checkInDate: { type: string, format: date }
+                checkOutDate: { type: string, format: date }
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+
+  /bookingService/api/v1/booking:
+    post:
+      tags: [bookings]
+      summary: Hold rooms for a stay; data has the idempotency key to confirm with
+      description: The booking stays PENDING until confirmed, and expires (freeing the rooms) if it is not confirmed in time.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hotelId, roomCategoryId, totalGuests, checkInDate, checkOutDate]
+              properties:
+                hotelId: { type: integer }
+                roomCategoryId: { type: integer }
+                totalGuests: { type: integer, minimum: 1 }
+                checkInDate: { type: string, format: date }
+                checkOutDate: { type: string, format: date, description: After checkInDate; at most 30 nights }
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { description: No rooms of that type free for those dates, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: Someone else is booking the same rooms right now; try again, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /bookingService/api/v1/booking/confirm/{idempotencyKey}:
+    post:
+      tags: [bookings]
+      summary: Confirm your pending booking (safe to retry)
+      parameters:
+        - { name: idempotencyKey, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { description: Already finalized, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: Not your booking, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { description: The booking expired before it was confirmed, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /reviewService/reviews:
+    get:
+      tags: [reviews]
+      summary: All reviews
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+    post:
+      tags: [reviews]
+      summary: Review your finished, confirmed stay (one review per booking)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bookingId, hotelId, comment, rating]
+              properties:
+                bookingId: { type: integer, minimum: 1 }
+                hotelId: { type: integer, minimum: 1 }
+                comment: { type: string, minLength: 1, maxLength: 1000 }
+                rating: { type: integer, minimum: 1, maximum: 5 }
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+        "409": { description: "Not your booking, the stay is not over, or already reviewed", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /reviewService/reviews/user:
+    get:
+      tags: [reviews]
+      summary: A user's reviews
+      parameters: [{ name: userId, in: query, required: true, schema: { type: integer, minimum: 1 } }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" } }
+  /reviewService/reviews/hotel:
+    get:
+      tags: [reviews]
+      summary: A hotel's reviews, with reviewers' usernames
+      parameters: [{ name: hotelId, in: query, required: true, schema: { type: integer, minimum: 1 } }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" } }
+  /reviewService/reviews/booking:
+    get:
+      tags: [reviews]
+      summary: A booking's review
+      parameters: [{ name: bookingId, in: query, required: true, schema: { type: integer, minimum: 1 } }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" } }
+  /reviewService/reviews/{id}:
+    get:
+      tags: [reviews]
+      summary: A review
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } }
+    put:
+      tags: [reviews]
+      summary: Edit your review
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [comment, rating]
+              properties:
+                comment: { type: string, minLength: 1, maxLength: 1000 }
+                rating: { type: integer, minimum: 1, maximum: 5 }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Error" } }
+    delete:
+      tags: [reviews]
+      summary: Delete your review
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Error" } }
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    UserId: { name: userId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    RoleNames:
+      name: roleName
+      in: query
+      required: true
+      description: Repeat for each role
+      schema: { type: array, items: { type: string } }
+      style: form
+      explode: true
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+  requestBodies:
+    Role:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [roleName, description]
+            properties:
+              roleName: { type: string, minLength: 3, maxLength: 20 }
+              description: { type: string, minLength: 3, maxLength: 200 }
+    Permission:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [permissionName, description, resource, action]
+            properties:
+              permissionName: { type: string, minLength: 3, maxLength: 100 }
+              description: { type: string, minLength: 3, maxLength: 200 }
+              resource: { type: string, minLength: 4, maxLength: 50 }
+              action: { type: string, minLength: 4, maxLength: 50 }
+    PermissionId:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [permissionId]
+            properties:
+              permissionId: { type: integer }
+  schemas:
+    Success:
+      type: object
+      required: [success, message, data]
+      properties:
+        success: { type: boolean, enum: [true] }
+        message: { type: string }
+        data: {}
+    Error:
+      type: object
+      required: [success, message, error]
+      properties:
+        success: { type: boolean, enum: [false] }
+        message: { type: string }
+        error:
+          type: object
+          required: [code]
+          properties:
+            code: { type: string, example: NOT_FOUND }
+            details: { description: Field errors for VALIDATION_FAILED; only on 4xx }
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        email: { type: string }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+    PageMeta:
+      type: object
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+    ListingFields:
+      type: object
+      description: Optional listing details; send null to clear one
+      properties:
+        description: { type: string, maxLength: 5000, nullable: true }
+        city: { type: string, maxLength: 100, nullable: true }
+        country: { type: string, maxLength: 100, nullable: true }
+        latitude: { type: number, minimum: -90, maximum: 90, nullable: true }
+        longitude: { type: number, minimum: -180, maximum: 180, nullable: true }
+        checkInTime: { type: string, pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", nullable: true }
+        checkOutTime: { type: string, pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", nullable: true }
+        amenities: { type: array, maxItems: 50, items: { type: string, maxLength: 50 }, nullable: true }
+        imageUrls: { type: array, maxItems: 20, items: { type: string, format: uri, pattern: "^https://" }, nullable: true }
+  responses:
+    Ok:
+      description: Success
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Success" }
+    Error:
+      description: Failure
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    User:
+      description: A user
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Success"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/User" }
+    Page:
+      description: One page of results
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Success"
+              - type: object
+                properties:
+                  data: { type: array, items: { type: object } }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
