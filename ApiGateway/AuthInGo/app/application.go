@@ -7,6 +7,7 @@ import (
 	repo "AuthInGo/db/repositories"
 	"AuthInGo/gateway"
 	"AuthInGo/middlewares"
+	"AuthInGo/notify"
 	"AuthInGo/router"
 	service "AuthInGo/services"
 	"AuthInGo/servicetoken"
@@ -14,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -80,7 +82,7 @@ func (app *Application) Run() (err error) {
 	db, err := dbConfig.SetupDB()
 
 	if err != nil {
-		fmt.Println("Error setting up database:", err)
+		slog.Error("Error setting up database", "err", err)
 		return err
 	}
 	// Runs after serve returns, so in-flight requests finish before the pool closes
@@ -100,7 +102,7 @@ func (app *Application) Run() (err error) {
 	// and therefore the single database pool opened above.
 	auth := middlewares.NewAuthenticator(tokens, urr)
 
-	us := service.NewUserService(ur, tokens)
+	us := service.NewUserService(ur, tokens, notify.NewClient(upstreams.Notification, internalToken))
 	rs := service.NewRoleService(rr)
 	ps := service.NewPermissionService(pr)
 	rps := service.NewRolePermissionService(rpr)
@@ -134,7 +136,7 @@ func (app *Application) Run() (err error) {
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", server.Addr, err)
 	}
-	fmt.Println("Starting server on http://localhost", app.Config.Addr)
+	slog.Debug("Starting server on http://localhost", "value", app.Config.Addr)
 
 	return serve(ctx, server, ln, ShutdownTimeout)
 }

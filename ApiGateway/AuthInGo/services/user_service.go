@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 )
 
@@ -27,6 +28,12 @@ var dummyHash = func() string {
 	}
 	return h
 }()
+
+// WelcomeMailer emails a new user; *notify.Client implements it. It must not
+// block: signup has already succeeded.
+type WelcomeMailer interface {
+	SendWelcome(email, name string)
+}
 
 // TokenIssuer signs an access token for a user who has just signed in.
 type TokenIssuer interface {
@@ -48,23 +55,25 @@ type UserService interface {
 type UserServiceImpl struct {
 	userRepository db.UserRepository // dependency injection of UserRepository
 	tokens         TokenIssuer
+	mailer         WelcomeMailer // nil sends no welcome mail
 }
 
 // constructor for UserService
-func NewUserService(_userRepository db.UserRepository, tokens TokenIssuer) UserService {
+func NewUserService(_userRepository db.UserRepository, tokens TokenIssuer, mailer WelcomeMailer) UserService {
 	return &UserServiceImpl{
 		userRepository: _userRepository,
 		tokens:         tokens,
+		mailer:         mailer,
 	}
 }
 
 // service layer of getAll user
 
 func (u *UserServiceImpl) GetAllUserService() ([]*models.User, error) {
-	fmt.Println("Fetching all users from service layer")
+	slog.Debug("Fetching all users from service layer")
 	user, err := u.userRepository.GetAll()
 	if err != nil {
-		fmt.Println("Got error while fetching user from service layer", err)
+		slog.Error("Got error while fetching user from service layer", "err", err)
 		return nil, err
 	}
 	return user, nil
@@ -72,34 +81,36 @@ func (u *UserServiceImpl) GetAllUserService() ([]*models.User, error) {
 
 // GetUserById is a method that fetches a user by ID using the userRepository
 func (u *UserServiceImpl) GetUserById(id string) (*models.User, error) {
-	fmt.Println("Fetching user in UserService")
+	slog.Debug("Fetching user in UserService")
 	user, err := u.userRepository.GetById(id)
 	if err != nil {
-		fmt.Println("Got error while fetching user from service layer", err)
+		slog.Error("Got error while fetching user from service layer", "err", err)
 		return nil, err
 	}
 	return user, nil
 }
 
 func (u *UserServiceImpl) CreateUser(payload *dto.CreateUserRequestDto) (*models.User, error) {
-	fmt.Println("Creating user from userService")
+	slog.Debug("Creating user from userService")
 
 	// hashing password using utils.HashPassword
 	hashedPassword, err := utils.HashedPassword(payload.Password)
 
 	if err != nil {
-		fmt.Println("Unable to hash password")
+		slog.Debug("Unable to hash password")
 		return nil, err
 	}
 
 	// call repository layer to create the user
 	createdUser, err := u.userRepository.Create(payload.Username, payload.Email, hashedPassword)
 	if err != nil {
-		fmt.Println("Error while creating user", err)
+		slog.Error("Error while creating user", "err", err)
 		return nil, err
 	}
 
-	// return the created user
+	if u.mailer != nil {
+		u.mailer.SendWelcome(createdUser.Email, createdUser.Username)
+	}
 	return createdUser, nil
 }
 
@@ -107,7 +118,7 @@ func (u *UserServiceImpl) LoginUser(payload *dto.LoginUserRequestDto) (string, e
 	email := payload.Email
 	password := payload.Password
 	// step:1 Make a repository call to get the user by email
-	fmt.Println("Getting user by email")
+	slog.Debug("Getting user by email")
 	user, err := u.userRepository.GetByEmail(email)
 
 	// step:2 an unknown email gets the same answer, after the same bcrypt work,
@@ -129,7 +140,7 @@ func (u *UserServiceImpl) LoginUser(payload *dto.LoginUserRequestDto) (string, e
 
 	tokenString, err := u.tokens.Issue(user.ID, user.Email)
 	if err != nil {
-		fmt.Println("Got error while generating token", err)
+		slog.Error("Got error while generating token", "err", err)
 		return "", err
 	}
 
@@ -138,13 +149,13 @@ func (u *UserServiceImpl) LoginUser(payload *dto.LoginUserRequestDto) (string, e
 }
 
 func (u *UserServiceImpl) GetBulkUserInfoByIdsService(ids []int64) (map[int64]*models.User, error) {
-	fmt.Println("Fetching bulk user info by IDs in UserService")
+	slog.Debug("Fetching bulk user info by IDs in UserService")
 
 	users := make(map[int64]*models.User)
 	for _, id := range ids {
 		user, err := u.userRepository.GetById(strconv.FormatInt(id, 10))
 		if err != nil {
-			fmt.Println("Error fetching user by ID:", err)
+			slog.Error("Error fetching user by ID", "err", err)
 			return nil, err
 		}
 		users[id] = user

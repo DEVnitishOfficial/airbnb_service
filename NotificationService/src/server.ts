@@ -10,10 +10,16 @@ import { mailerQueue } from "./queues/mailer.queue";
 import { getRedisConnObject } from "./config/redis.config";
 import { onStopSignal, shutdown } from "./utils/shutdown";
 import { healthRouter } from "./utils/health";
+import { assertInternalToken, requireInternalToken } from "./middlewares/internalToken.middleware";
+
+// Refuse to start without the internal token rather than take mail from anyone
+const internalToken = assertInternalToken(serverConfig.INTERNAL_SERVICE_TOKEN);
 
 const app = express();
 // Liveness and readiness probes for Docker and load balancers
 app.use(healthRouter([{ name: "redis", run: () => getRedisConnObject().ping() }]));
+// Only other services may queue mail: anything without the token is refused unread
+app.use(requireInternalToken(internalToken));
 app.use(express.json());
 
 app.use(attachCorrelationIdMiddleware);
@@ -25,7 +31,7 @@ app.use(notFoundHandler);
 app.use(genericErrorHandler);
 
 const server = app.listen(serverConfig.PORT, () => {
-  console.log(`server is listening at  http://localhost:${serverConfig.PORT}`);
+  logger.info(`server is listening at  http://localhost:${serverConfig.PORT}`);
   logger.info(`press Ctrl + C to stop the server; mail provider: ${serverConfig.MAIL.provider}`, {
     name: "dev-server",
   });
