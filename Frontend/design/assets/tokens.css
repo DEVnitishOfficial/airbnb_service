@@ -1,0 +1,148 @@
+/*
+ * Staywise design tokens: the single source of truth for every colour, size
+ * and timing on the platform. The Next.js app's Tailwind theme maps to these
+ * same names (see DESIGN_SYSTEM.md), and tokens.json carries them to Figma.
+ * Never hard-code a value a token already names.
+ */
+:root {
+  /* Brand: "Lagoon", a deep teal that reads calm and premium in every market */
+  --brand-50: #eef7f6;
+  --brand-100: #d5ece9;
+  --brand-200: #aad8d3;
+  --brand-300: #76beb7;
+  --brand-400: #45a096;
+  --brand-500: #23827a;
+  --brand-600: #156a64;
+  --brand-700: #115652;
+  --brand-800: #0f4543;
+  --brand-900: #0c3836;
+  --brand-950: #062221;
+
+  /* Accent: "Sand", used sparingly for highlights, ratings and premium badges */
+  --accent-100: #f6eedf;
+  --accent-300: #e3c89a;
+  --accent-500: #c9a063;
+  --accent-700: #8c6a35;
+
+  /* Neutrals: warm greys, so white space feels soft rather than clinical */
+  --neutral-0: #ffffff;
+  --neutral-25: #fcfcfb;
+  --neutral-50: #f7f7f5;
+  --neutral-100: #efefec;
+  --neutral-200: #e2e2de;
+  --neutral-300: #cbcbc5;
+  --neutral-400: #a3a39c;
+  --neutral-500: #73736c;
+  --neutral-600: #5c5c56;
+  --neutral-700: #45453f;
+  --neutral-800: #2e2e2a;
+  --neutral-900: #1c1c19;
+
+  /* Feedback */
+  --success-50: #e8f5ee;
+  --success-600: #1e7b4f;
+  --warning-50: #fdf3e2;
+  --warning-600: #a15c07;
+  --danger-50: #fdecea;
+  --danger-600: #b42318;
+  --info-50: #eaf1fd;
+  --info-600: #1d5fd1;
+
+  /* Semantic roles: components use these, not the raw scales */
+  --bg-canvas: var(--neutral-25);
+  --bg-surface: var(--neutral-0);
+  --bg-subtle: var(--neutral-50);
+  --bg-muted: var(--neutral-100);
+  --bg-inverse: var(--brand-950);
+  --text-primary: var(--neutral-900);
+  --text-secondary: var(--neutral-600);
+  --text-muted: var(--neutral-500);
+  --text-inverse: var(--neutral-0);
+  --text-link: var(--brand-600);
+  --border-subtle: var(--neutral-200);
+  --border-default: var(--neutral-300);
+  --border-strong: var(--neutral-500);
+  --border-input: #8f8f88; /* 3.3 : 1 on white: WCAG 1.4.11 for form controls */
+  --action-primary: var(--brand-600);
+  --action-primary-hover: var(--brand-700);
+  --action-primary-pressed: var(--brand-800);
+  --focus-ring: var(--brand-400);
+
+  /* Typography */
+  --font-display: "Fraunces", "Georgia", serif;
+  --font-sans: "Inter", "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  --text-xs: 0.75rem;   --leading-xs: 1rem;      /* 12 / 16 */
+  --text-sm: 0.875rem;  --leading-sm: 1.25rem;   /* 14 / 20 */
+  --text-base: 1rem;    --leading-base: 1.5rem;  /* 16 / 24 */
+  --text-lg: 1.125rem;  --leading-lg: 1.75rem;   /* 18 / 28 */
+  --text-xl: 1.25rem;   --leading-xl: 1.75rem;   /* 20 / 28 */
+  --text-2xl: 1.5rem;   --leading-2xl: 2rem;     /* 24 / 32 */
+  --text-3xl: 1.875rem; --leading-3xl: 2.375rem; /* 30 / 38 */
+  --text-4xl: 2.25rem;  --leading-4xl: 2.75rem;  /* 36 / 44 */
+  --text-5xl: 3rem;     --leading-5xl: 3.5rem;   /* 48 / 56 */
+  --text-6xl: 3.75rem;  --leading-6xl: 4.25rem;  /* 60 / 68 */
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Spacing: a 4 px grid. Only these steps are allowed. */
+  --space-0: 0;
+  --space-1: 0.25rem;  /* 4 */
+  --space-2: 0.5rem;   /* 8 */
+  --space-3: 0.75rem;  /* 12 */
+  --space-4: 1rem;     /* 16 */
+  --space-5: 1.25rem;  /* 20 */
+  --space-6: 1.5rem;   /* 24 */
+  --space-8: 2rem;     /* 32 */
+  --space-10: 2.5rem;  /* 40 */
+  --space-12: 3rem;    /* 48 */
+  --space-16: 4rem;    /* 64 */
+  --space-20: 5rem;    /* 80 */
+  --space-24: 6rem;    /* 96 */
+
+  /* Radius */
+  --radius-sm: 6px;    /* badges, small inputs */
+  --radius-md: 10px;   /* buttons, inputs */
+  --radius-lg: 16px;   /* cards, modals */
+  --radius-xl: 24px;   /* hero search, large media */
+  --radius-full: 999px;
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(28, 28, 25, 0.06);
+  --shadow-sm: 0 1px 3px rgba(28, 28, 25, 0.08), 0 1px 2px rgba(28, 28, 25, 0.04);
+  --shadow-md: 0 6px 16px -4px rgba(28, 28, 25, 0.1), 0 2px 6px -2px rgba(28, 28, 25, 0.06);
+  --shadow-lg: 0 18px 40px -12px rgba(28, 28, 25, 0.18), 0 6px 12px -6px rgba(28, 28, 25, 0.08);
+  --shadow-focus: 0 0 0 2px var(--neutral-0), 0 0 0 4px var(--focus-ring);
+
+  /* Layout */
+  --container-max: 1280px;
+  --gutter: 24px;
+  --header-height: 72px;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.3, 0, 0, 1.2);
+
+  /* Layers */
+  --z-dropdown: 20;
+  --z-sticky: 30;
+  --z-header: 40;
+  --z-overlay: 50;
+  --z-modal: 60;
+  --z-toast: 70;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}

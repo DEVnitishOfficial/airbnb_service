@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Staywise design: overview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/tokens.css" />
+  <link rel="stylesheet" href="assets/ui.css" />
+  <link rel="stylesheet" href="assets/board.css" />
+  <script src="assets/board.js" defer></script>
+  <script src="assets/icons.js" defer></script>
+</head>
+<body class="board">
+  <main class="board-main">
+    <section class="board-section" style="gap:32px">
+      <div class="panel" style="padding:56px;display:grid;grid-template-columns:1.3fr 1fr;gap:48px;align-items:center;background:var(--brand-950);color:white">
+        <div class="col g-5">
+          <span class="t-overline" style="color:var(--accent-300)">Design system v1.0 · for review</span>
+          <h1 class="t-display" style="color:white">Staywise</h1>
+          <p class="t-body-lg" style="color:var(--brand-100);max-width:560px">A hotel booking platform for guests in the UK, Europe, North America and the Gulf. This board sets every colour, size, component and screen before a line of frontend code is written, and the app follows it until the platform is finished.</p>
+          <p class="t-body-sm" style="color:var(--brand-200)">"Staywise" is a placeholder brand. Its name, logo mark and colours are one token set, so a client's brand drops in without redesigning anything.</p>
+        </div>
+        <div class="grid g-3" style="grid-template-columns:1fr 1fr">
+          <div class="media ph-sea" style="aspect-ratio:3/4"></div>
+          <div class="grid g-3">
+            <div class="media ph-desert" style="aspect-ratio:1"></div>
+            <div class="media ph-alps" style="aspect-ratio:1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Principles</span>
+        <h2>Five rules every screen follows</h2>
+      </header>
+      <div class="grid g-4" style="grid-template-columns:repeat(5,1fr)">
+        <div class="panel col g-3"><i data-icon="sparkle" class="icon-lg" style="color:var(--brand-600)"></i><b>Calm and premium</b><p class="t-body-sm text-secondary">Generous white space, one primary action per view, photography leads. Colour is for meaning, not decoration.</p></div>
+        <div class="panel col g-3"><i data-icon="globe" class="icon-lg" style="color:var(--brand-600)"></i><b>International by default</b><p class="t-body-sm text-secondary">Prices, dates and numbers follow the visitor's locale (GBP, USD, EUR, AED). Layouts mirror for Arabic (RTL). No idioms in copy.</p></div>
+        <div class="panel col g-3"><i data-icon="eye" class="icon-lg" style="color:var(--brand-600)"></i><b>Accessible, always</b><p class="t-body-sm text-secondary">WCAG 2.2 AA: 4.5:1 text contrast, visible focus, 44 px touch targets, full keyboard use, reduced motion honoured.</p></div>
+        <div class="panel col g-3"><i data-icon="shield" class="icon-lg" style="color:var(--brand-600)"></i><b>Honest about money and time</b><p class="t-body-sm text-secondary">The total price is shown before commitment, taxes included. A held booking shows its countdown. No dark patterns.</p></div>
+        <div class="panel col g-3"><i data-icon="check-circle" class="icon-lg" style="color:var(--brand-600)"></i><b>Every state designed</b><p class="t-body-sm text-secondary">Loading, empty, error, offline, rate-limited and success are drawn for each screen, not left to the developer.</p></div>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Flow</span>
+        <h2>The guest journey and the backend behind each step</h2>
+        <p>Each step names the gateway endpoint it uses, so the design, the Postman collection and the code line up.</p>
+      </header>
+      <div class="panel">
+        <div class="grid g-3" style="grid-template-columns:repeat(7,minmax(0,1fr));align-items:stretch">
+          <div class="card card-pad col g-2" style="min-width:0"><span class="badge badge-brand">1 · Discover</span><b>Home &amp; search</b><span class="t-mono text-muted" style="font-size:12px;overflow-wrap:anywhere">GET /hotelService/api/v1/hotels/search</span></div>
+          <div class="card card-pad col g-2" style="min-width:0"><span class="badge badge-brand">2 · Choose</span><b>Hotel detail &amp; rooms</b><span class="t-mono text-muted" style="font-size:12px;overflow-wrap:anywhere">GET …/hotels/id/{id}<br/>POST …/rooms/available<br/>GET /reviewService/reviews/hotel</span></div>
+          <div class="card card-pad col g-2" style="min-width:0"><span class="badge badge-brand">3 · Sign in</span><b>Sign in / create account</b><span class="t-mono text-muted" style="font-size:12px;overflow-wrap:anywhere">POST /signin · POST /signup<br/>GET /profile</span></div>
+          <div class="card card-pad col g-2" style="min-width:0"><span class="badge badge-brand">4 · Hold</span><b>Review stay; rooms held</b><span class="t-mono text-muted" style="font-size:12px;overflow-wrap:anywhere">POST /bookingService/api/v1/booking</span></div>
+          <div class="card card-pad col g-2" style="min-width:0"><span class="badge badge-warning">5 · Pay</span><b>Payment</b><span class="t-mono text-muted" style="font-size:12px;overflow-wrap:anywhere">Payment service: not built yet</span></div>
+          <div class="card card-pad col g-2" style="min-width:0"><span class="badge badge-brand">6 · Confirm</span><b>Booking confirmed</b><span class="t-mono text-muted" style="font-size:12px;overflow-wrap:anywhere">POST …/booking/confirm/{key}</span></div>
+          <div class="card card-pad col g-2" style="min-width:0"><span class="badge badge-brand">7 · After the stay</span><b>Trips &amp; review</b><span class="t-mono text-muted" style="font-size:12px;overflow-wrap:anywhere">POST /reviewService/reviews</span></div>
+        </div>
+      </div>
+      <div class="note"><b>Backend gaps the design needs.</b> These screens are drawn, but their APIs don't exist yet: payment (a payment service, e.g. Stripe), a guest's own booking list ("My trips"), cancelling a booking, reading one booking, and a password reset. They're listed in Frontend/README.md and become backend work before or alongside the matching screens.</div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Contents</span>
+        <h2>What's on this board</h2>
+      </header>
+      <table class="spec-table">
+        <tr><th>Page</th><th>What it holds</th></tr>
+        <tr><td><a href="foundations.html">Foundations</a></td><td>Colour, typography, spacing, radius, elevation, grid and breakpoints, iconography, motion, localisation rules</td></tr>
+        <tr><td><a href="components.html">Components</a></td><td>Buttons, inputs, selects, date range, guest picker, badges, chips, rating, cards, alerts, toasts, modal, tabs, stepper, pagination, skeletons, table, header, footer, with every state</td></tr>
+        <tr><td><a href="screens-discover.html">Discover</a></td><td>Home with search, search results with filters and map, hotel detail with rooms, availability and reviews</td></tr>
+        <tr><td><a href="screens-auth.html">Sign in</a></td><td>Sign in, create account (with live validation), password reset request</td></tr>
+        <tr><td><a href="screens-booking.html">Booking &amp; payment</a></td><td>Review stay with the hold countdown, payment, processing, confirmed, hold expired</td></tr>
+        <tr><td><a href="screens-account.html">Trips &amp; reviews</a></td><td>My trips (upcoming, past), trip detail, write a review, profile and preferences</td></tr>
+        <tr><td><a href="screens-admin.html">Admin</a></td><td>Dashboard, hotels table, create/edit hotel, room types, generate nights, users and roles</td></tr>
+        <tr><td><a href="screens-states.html">States</a></td><td>Loading, empty, no results, 404, server error with correlation ID, rate limited, offline, session expired</td></tr>
+        <tr><td><a href="screens-mobile.html">Mobile</a></td><td>The key guest screens at 390 px: home, results, detail, checkout, confirmation, trips</td></tr>
+      </table>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Into Figma</span>
+        <h2>How to get this board into Figma</h2>
+      </header>
+      <table class="spec-table">
+        <tr><th>Step</th><th>How</th></tr>
+        <tr><td>1. Tokens as Figma variables</td><td>Install the <b>Tokens Studio for Figma</b> plugin and load <span class="t-mono">design/tokens.json</span>. Colours, spacing, radius, type and shadows become variables and styles.</td></tr>
+        <tr><td>2. Screens as editable frames</td><td>Serve this folder (<span class="t-mono">npx serve Frontend/design</span>), then import each page's URL with the <b>html.to.design</b> plugin. Every screen arrives as layers with auto layout.</td></tr>
+        <tr><td>3. Keep one source of truth</td><td>Change a value in <span class="t-mono">tokens.json</span> / <span class="t-mono">tokens.css</span> first; Figma and the app both follow it.</td></tr>
+      </table>
+    </section>
+  </main>
+</body>
+</html>

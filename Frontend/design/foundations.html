@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Staywise design: foundations</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/tokens.css" />
+  <link rel="stylesheet" href="assets/ui.css" />
+  <link rel="stylesheet" href="assets/board.css" />
+  <script src="assets/board.js" defer></script>
+  <script src="assets/icons.js" defer></script>
+  <style>
+    .swatches { display: grid; grid-template-columns: repeat(11, 1fr); gap: 8px; }
+    .sw { display: grid; gap: 6px; font-size: 12px; }
+    .sw-chip { height: 72px; border-radius: 10px; border: 1px solid rgba(0,0,0,0.06); }
+    .sw b { font-weight: 600; }
+    .sw span { font-family: var(--font-mono); color: var(--neutral-500); font-size: 11px; }
+    .type-row { display: grid; grid-template-columns: 200px 1fr 220px; gap: 24px; align-items: baseline; padding: 16px 0; border-bottom: 1px solid var(--neutral-100); }
+    .space-row { display: grid; grid-template-columns: 120px 80px 1fr; gap: 16px; align-items: center; padding: 6px 0; font-size: 13px; }
+    .space-bar { height: 16px; background: var(--brand-300); border-radius: 3px; }
+  </style>
+</head>
+<body class="board">
+  <main class="board-main">
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Foundations · Colour</span>
+        <h2>Colour</h2>
+        <p>Components use semantic roles (<span class="t-mono">--text-primary</span>, <span class="t-mono">--action-primary</span>), never raw scale steps. That's what makes re-branding for a client a one-file change.</p>
+      </header>
+      <div class="panel col g-8" id="palettes"></div>
+      <div class="panel">
+        <h3 class="t-title" style="margin-bottom:16px">Semantic roles</h3>
+        <table class="spec-table" style="box-shadow:none;width:100%">
+          <tr><th>Role</th><th>Token</th><th>Use</th><th>Contrast on white</th></tr>
+          <tr><td><span class="sw-chip" style="display:inline-block;width:24px;height:24px;vertical-align:middle;background:var(--text-primary)"></span> Text primary</td><td class="t-mono">neutral-900</td><td>Headings, body text</td><td>17.1 : 1 AAA</td></tr>
+          <tr><td><span class="sw-chip" style="display:inline-block;width:24px;height:24px;vertical-align:middle;background:var(--text-secondary)"></span> Text secondary</td><td class="t-mono">neutral-600</td><td>Supporting text, labels in dense areas</td><td>6.7 : 1 AA</td></tr>
+          <tr><td><span class="sw-chip" style="display:inline-block;width:24px;height:24px;vertical-align:middle;background:var(--text-muted)"></span> Text muted</td><td class="t-mono">neutral-500</td><td>Hints, captions, placeholders</td><td>4.8 : 1 AA</td></tr>
+          <tr><td><span class="sw-chip" style="display:inline-block;width:24px;height:24px;vertical-align:middle;background:var(--action-primary)"></span> Action primary</td><td class="t-mono">brand-600</td><td>Primary buttons, links, selected states</td><td>6.4 : 1 AA (white text on it: 6.4 : 1)</td></tr>
+          <tr><td><span class="sw-chip" style="display:inline-block;width:24px;height:24px;vertical-align:middle;background:var(--accent-500)"></span> Accent</td><td class="t-mono">accent-500</td><td>Star ratings, premium badge. Never for text on white.</td><td>2.4 : 1 (decorative only)</td></tr>
+          <tr><td><span class="sw-chip" style="display:inline-block;width:24px;height:24px;vertical-align:middle;background:var(--border-input)"></span> Border input</td><td class="t-mono">#8f8f88</td><td>Input, checkbox and radio outlines</td><td>3.3 : 1 AA (non-text)</td></tr>
+          <tr><td><span class="sw-chip" style="display:inline-block;width:24px;height:24px;vertical-align:middle;background:var(--border-default)"></span> Border default</td><td class="t-mono">neutral-300</td><td>Secondary buttons, dividers in dense UI (the text identifies them)</td><td>1.6 : 1 (decorative)</td></tr>
+          <tr><td><span class="sw-chip" style="display:inline-block;width:24px;height:24px;vertical-align:middle;background:var(--bg-inverse)"></span> Inverse surface</td><td class="t-mono">brand-950</td><td>Footer, hero panels, toasts</td><td>White text: 16.7 : 1</td></tr>
+        </table>
+      </div>
+      <div class="panel">
+        <h3 class="t-title" style="margin-bottom:16px">Booking status colours</h3>
+        <div class="row g-3 wrap">
+          <span class="badge badge-warning"><span class="dot"></span>Pending · awaiting payment</span>
+          <span class="badge badge-success"><span class="dot"></span>Confirmed</span>
+          <span class="badge badge-neutral"><span class="dot"></span>Expired</span>
+          <span class="badge badge-danger"><span class="dot"></span>Cancelled</span>
+          <span class="badge badge-brand"><span class="dot"></span>Completed · stay over</span>
+        </div>
+        <p class="t-body-sm text-secondary" style="margin-top:12px">Status is never shown by colour alone: every badge has a dot and a word, for colour-blind guests.</p>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Foundations · Typography</span>
+        <h2>Typography</h2>
+        <p><b>Fraunces</b> (display serif) for headlines gives the hospitality warmth; <b>Inter</b> for everything else reads cleanly at small sizes and covers every European language. Arabic falls back to <b>IBM Plex Sans Arabic</b>, matched in weight. Body text never goes below 14 px; long-form reading is 16 px.</p>
+      </header>
+      <div class="panel">
+        <div class="type-row"><span class="t-mono text-muted">display · 60/68 · Fraunces 500</span><span class="t-display">Find your stay</span><span class="t-caption">Home hero only</span></div>
+        <div class="type-row"><span class="t-mono text-muted">h1 · 48/56 · Fraunces 500</span><span class="t-h1">The Harbour House</span><span class="t-caption">Page title, one per page</span></div>
+        <div class="type-row"><span class="t-mono text-muted">h2 · 36/44 · Fraunces 500</span><span class="t-h2">Where you'll sleep</span><span class="t-caption">Section titles</span></div>
+        <div class="type-row"><span class="t-mono text-muted">h3 · 24/32 · Inter 600</span><span class="t-h3">Deluxe double room</span><span class="t-caption">Card groups, modal titles</span></div>
+        <div class="type-row"><span class="t-mono text-muted">h4 · 20/28 · Inter 600</span><span class="t-h4">Price details</span><span class="t-caption">Sub-sections</span></div>
+        <div class="type-row"><span class="t-mono text-muted">title · 18/28 · Inter 600</span><span class="t-title">Seafront hotel in Brighton</span><span class="t-caption">Card titles</span></div>
+        <div class="type-row"><span class="t-mono text-muted">body-lg · 18/28 · Inter 400</span><span class="t-body-lg">A calm seafront retreat with rooms facing the pier.</span><span class="t-caption">Intro paragraphs</span></div>
+        <div class="type-row"><span class="t-mono text-muted">body · 16/24 · Inter 400</span><span class="t-body">Check-in from 15:00. Free cancellation until 48 hours before arrival.</span><span class="t-caption">Default text</span></div>
+        <div class="type-row"><span class="t-mono text-muted">body-sm · 14/20 · Inter 400</span><span class="t-body-sm">Includes taxes and fees. You won't be charged yet.</span><span class="t-caption">Dense UI, helper text</span></div>
+        <div class="type-row"><span class="t-mono text-muted">caption · 12/16 · Inter 400</span><span class="t-caption">Booking reference SW-10482</span><span class="t-caption">Metadata only</span></div>
+        <div class="type-row" style="border:0"><span class="t-mono text-muted">overline · 12/16 · Inter 600 caps</span><span class="t-overline">Guest favourite</span><span class="t-caption">Eyebrows above headings</span></div>
+      </div>
+      <div class="panel" dir="rtl" style="font-family:var(--font-sans)">
+        <div class="row between"><span class="t-h3">ابحث عن إقامتك المثالية</span><span class="t-caption" dir="ltr">Arabic preview · RTL mirrored · IBM Plex Sans Arabic</span></div>
+        <p class="t-body text-secondary" style="margin-top:8px">تسجيل الوصول من الساعة 15:00. إلغاء مجاني حتى 48 ساعة قبل الوصول.</p>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Foundations · Space, shape and depth</span>
+        <h2>Spacing, radius and elevation</h2>
+        <p>Everything sits on a 4 px grid. Inside a component use 4–16; between components 16–32; between page sections 64–96.</p>
+      </header>
+      <div class="grid g-6" style="grid-template-columns:1.2fr 1fr 1fr">
+        <div class="panel" id="spacing"><h3 class="t-title" style="margin-bottom:12px">Spacing scale</h3></div>
+        <div class="panel col g-4">
+          <h3 class="t-title">Radius</h3>
+          <div class="row g-4 wrap">
+            <div class="col g-2" style="align-items:center"><div style="width:72px;height:72px;background:var(--brand-100);border-radius:var(--radius-sm)"></div><span class="t-mono text-muted">sm · 6</span><span class="t-caption">Badges</span></div>
+            <div class="col g-2" style="align-items:center"><div style="width:72px;height:72px;background:var(--brand-100);border-radius:var(--radius-md)"></div><span class="t-mono text-muted">md · 10</span><span class="t-caption">Buttons, inputs</span></div>
+            <div class="col g-2" style="align-items:center"><div style="width:72px;height:72px;background:var(--brand-100);border-radius:var(--radius-lg)"></div><span class="t-mono text-muted">lg · 16</span><span class="t-caption">Cards, modals</span></div>
+            <div class="col g-2" style="align-items:center"><div style="width:72px;height:72px;background:var(--brand-100);border-radius:var(--radius-xl)"></div><span class="t-mono text-muted">xl · 24</span><span class="t-caption">Search bar</span></div>
+            <div class="col g-2" style="align-items:center"><div style="width:72px;height:72px;background:var(--brand-100);border-radius:var(--radius-full)"></div><span class="t-mono text-muted">full</span><span class="t-caption">Chips, avatars</span></div>
+          </div>
+        </div>
+        <div class="panel col g-4" style="background:var(--neutral-50)">
+          <h3 class="t-title">Elevation</h3>
+          <div class="grid g-4" style="grid-template-columns:1fr 1fr">
+            <div class="card card-pad" style="box-shadow:var(--shadow-xs)"><b>xs</b><p class="t-caption">Resting cards</p></div>
+            <div class="card card-pad" style="box-shadow:var(--shadow-sm)"><b>sm</b><p class="t-caption">Hover on cards</p></div>
+            <div class="card card-pad" style="box-shadow:var(--shadow-md);border-color:transparent"><b>md</b><p class="t-caption">Dropdowns, sticky bars</p></div>
+            <div class="card card-pad" style="box-shadow:var(--shadow-lg);border-color:transparent"><b>lg</b><p class="t-caption">Modals, search bar, toasts</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Foundations · Layout</span>
+        <h2>Grid and breakpoints</h2>
+        <p>12 columns, 24 px gutters, 1280 px content width, centred. Mobile-first: components are designed at 390 px, then expanded.</p>
+      </header>
+      <div class="panel col g-6">
+        <div style="position:relative;height:120px;background:var(--neutral-50);border-radius:10px;padding:0 40px;display:grid;grid-template-columns:repeat(12,1fr);gap:24px">
+          <script>document.currentScript.insertAdjacentHTML("afterend", Array.from({length:12},(_,i)=>`<div style="background:rgba(35,130,122,0.14);border-left:1px solid rgba(35,130,122,0.3);border-right:1px solid rgba(35,130,122,0.3);display:grid;place-items:end center;padding-bottom:8px;font:500 11px var(--font-mono);color:var(--brand-700)">${i+1}</div>`).join(""))</script>
+        </div>
+        <table class="spec-table" style="box-shadow:none">
+          <tr><th>Breakpoint</th><th>Min width</th><th>Columns</th><th>Side margin</th><th>Typical device</th></tr>
+          <tr><td class="t-mono">base</td><td>0</td><td>4</td><td>16 px</td><td>Phones (designed at 390)</td></tr>
+          <tr><td class="t-mono">sm</td><td>640</td><td>8</td><td>24 px</td><td>Large phones, landscape</td></tr>
+          <tr><td class="t-mono">md</td><td>768</td><td>8</td><td>32 px</td><td>Tablets</td></tr>
+          <tr><td class="t-mono">lg</td><td>1024</td><td>12</td><td>40 px</td><td>Laptops</td></tr>
+          <tr><td class="t-mono">xl</td><td>1280</td><td>12</td><td>auto (1280 max)</td><td>Desktops (designed at 1440)</td></tr>
+        </table>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Foundations · Icons and motion</span>
+        <h2>Iconography and motion</h2>
+      </header>
+      <div class="grid g-6" style="grid-template-columns:1.4fr 1fr">
+        <div class="panel col g-4">
+          <p class="t-body-sm text-secondary">Lucide icons, 24 px grid, 1.75 stroke, round caps. 20 px beside text, 16 px in badges, 24 px standalone. Decorative icons are hidden from screen readers; icon-only buttons carry an aria-label.</p>
+          <div class="grid g-4" style="grid-template-columns:repeat(10,1fr)" id="icons"></div>
+        </div>
+        <div class="panel">
+          <table class="spec-table" style="box-shadow:none;width:100%">
+            <tr><th>Token</th><th>Value</th><th>Use</th></tr>
+            <tr><td class="t-mono">duration-fast</td><td>120 ms</td><td>Hover, press, colour</td></tr>
+            <tr><td class="t-mono">duration-base</td><td>200 ms</td><td>Dropdowns, toggles, tabs</td></tr>
+            <tr><td class="t-mono">duration-slow</td><td>320 ms</td><td>Modals, drawers, page sections</td></tr>
+            <tr><td class="t-mono">ease-standard</td><td>0.2, 0, 0, 1</td><td>Almost everything</td></tr>
+            <tr><td class="t-mono">ease-emphasized</td><td>0.3, 0, 0, 1.2</td><td>Success tick, favourite heart</td></tr>
+          </table>
+          <p class="t-body-sm text-secondary" style="margin-top:12px">With "reduce motion" set, every duration becomes 0 and skeletons stop shimmering.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Foundations · Content</span>
+        <h2>Localisation and writing</h2>
+      </header>
+      <div class="grid g-6" style="grid-template-columns:1fr 1fr">
+        <div class="panel">
+          <table class="spec-table" style="box-shadow:none;width:100%">
+            <tr><th>Locale</th><th>Price</th><th>Date</th><th>Direction</th></tr>
+            <tr><td>en-GB</td><td class="tabular">£1,240.00</td><td>Fri 12 Sept 2027</td><td>LTR</td></tr>
+            <tr><td>en-US</td><td class="tabular">$1,580.00</td><td>Fri, Sep 12, 2027</td><td>LTR</td></tr>
+            <tr><td>de-DE</td><td class="tabular">1.460,00 €</td><td>Fr., 12. Sept. 2027</td><td>LTR</td></tr>
+            <tr><td>ar-AE</td><td class="tabular">‏5,800.00 د.إ.‏</td><td>الجمعة، 12 سبتمبر 2027</td><td>RTL</td></tr>
+          </table>
+          <p class="t-body-sm text-secondary" style="margin-top:12px">All formatting goes through <span class="t-mono">Intl.NumberFormat</span> and <span class="t-mono">Intl.DateTimeFormat</span> with the visitor's locale; amounts come from the API in minor units and are never formatted by hand. Times use the hotel's local time zone, labelled.</p>
+        </div>
+        <div class="panel col g-3">
+          <b>Voice: warm, precise, brief.</b>
+          <div class="row g-3 start"><span class="badge badge-success">Do</span><span class="t-body-sm">"Your rooms are held for 10 minutes." · "We couldn't reach the hotel. Try again."</span></div>
+          <div class="row g-3 start"><span class="badge badge-danger">Don't</span><span class="t-body-sm">"Hurry! Only 1 left!!" · "Oops! Something went wrong :("</span></div>
+          <div class="row g-3 start"><span class="badge badge-success">Do</span><span class="t-body-sm">Sentence case for everything, including buttons: "Reserve now".</span></div>
+          <div class="row g-3 start"><span class="badge badge-success">Do</span><span class="t-body-sm">Name the action on buttons ("Confirm and pay £1,240"), never "OK" or "Submit".</span></div>
+          <div class="row g-3 start"><span class="badge badge-success">Do</span><span class="t-body-sm">Error messages say what happened and what to do next, and show the reference (correlation ID) for support.</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const scales = {
+      "Brand · Lagoon": ["50","100","200","300","400","500","600","700","800","900","950"].map(s=>["brand-"+s]),
+      "Neutral · warm grey": ["0","25","50","100","200","300","400","500","600","700","800","900"].slice(0,11).map(s=>["neutral-"+s]),
+      "Accent · Sand & feedback": [["accent-100"],["accent-300"],["accent-500"],["accent-700"],["success-50"],["success-600"],["warning-50"],["warning-600"],["danger-50"],["danger-600"],["info-600"]],
+    };
+    const css = getComputedStyle(document.documentElement);
+    document.getElementById("palettes").innerHTML = Object.entries(scales).map(([name, list]) =>
+      `<div class="col g-3"><b class="t-title">${name}</b><div class="swatches">${list.map(([t]) => {
+        const v = css.getPropertyValue("--" + t).trim();
+        return `<div class="sw"><div class="sw-chip" style="background:${v}"></div><b>${t}</b><span>${v}</span></div>`;
+      }).join("")}</div></div>`).join("");
+    const sp = [["space-1",4],["space-2",8],["space-3",12],["space-4",16],["space-5",20],["space-6",24],["space-8",32],["space-10",40],["space-12",48],["space-16",64],["space-20",80],["space-24",96]];
+    document.getElementById("spacing").insertAdjacentHTML("beforeend", sp.map(([t,px]) => `<div class="space-row"><span class="t-mono">${t}</span><span class="text-muted">${px} px</span><div class="space-bar" style="width:${px*2}px"></div></div>`).join(""));
+    const ic = ["search","calendar","users","pin","star","heart","wifi","waves","car","coffee","dumbbell","snow","spa","bed","lock","card","shield","clock","mail","globe","sliders","map","share","check-circle","alert","info","user","building","receipt","settings"];
+    document.getElementById("icons").innerHTML = ic.map(n => `<div class="col g-1" style="align-items:center"><div style="width:44px;height:44px;border-radius:10px;background:var(--neutral-50);display:grid;place-items:center"><i data-icon="${n}"></i></div><span class="t-caption">${n}</span></div>`).join("");
+  </script>
+</body>
+</html>

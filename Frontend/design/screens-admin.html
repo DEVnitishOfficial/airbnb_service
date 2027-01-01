@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Staywise design: admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/tokens.css" />
+  <link rel="stylesheet" href="assets/ui.css" />
+  <link rel="stylesheet" href="assets/board.css" />
+  <script src="assets/board.js" defer></script>
+  <script src="assets/icons.js" defer></script>
+  <style>
+    .admin { display: grid; grid-template-columns: 248px 1fr; min-height: 900px; }
+    .admin-side { background: var(--brand-950); color: var(--brand-100); padding: var(--space-6) var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
+    .admin-side a { display: flex; align-items: center; gap: var(--space-3); padding: 10px 12px; border-radius: var(--radius-md); color: var(--brand-100); font-size: var(--text-sm); font-weight: 500; }
+    .admin-side a.is-active { background: rgba(255,255,255,0.1); color: white; font-weight: 600; }
+    .admin-main { padding: var(--space-8) var(--space-10); display: grid; gap: var(--space-8); align-content: start; }
+    .kpi { padding: var(--space-5); display: grid; gap: var(--space-2); }
+    .tag { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: var(--radius-sm); background: var(--bg-muted); font-size: var(--text-sm); }
+  </style>
+</head>
+<body class="board">
+  <main class="board-main">
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Screens 12–15 · Admin</span>
+        <h2>Admin console</h2>
+        <p>Only users with the admin role see it (the gateway enforces this; the app just hides the links). The admin uses the same components with denser spacing. Every destructive action asks for confirmation. <b>API:</b> hotels, room categories, room generation, roles and user-roles (see the Postman "Admin" folders).</p>
+      </header>
+      <div class="frame">
+        <span class="frame-label"><b>Hotels</b> · list with search <span class="size">1440 × 900</span></span>
+        <div class="screen screen-desktop">
+          <div class="admin">
+            <aside class="admin-side">
+              <span class="logo" style="color:white;margin:0 8px 24px"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise <span class="badge" style="background:rgba(255,255,255,.12);color:var(--accent-300)">Admin</span></span>
+              <a href="#"><i data-icon="chart"></i>Overview</a><a href="#" class="is-active"><i data-icon="building"></i>Hotels</a><a href="#"><i data-icon="bed"></i>Rooms &amp; nights</a><a href="#"><i data-icon="receipt"></i>Bookings</a><a href="#"><i data-icon="star"></i>Reviews</a><a href="#"><i data-icon="users"></i>Users &amp; roles</a><a href="#"><i data-icon="key"></i>Permissions</a>
+              <span class="grow"></span><a href="#"><i data-icon="arrow-left"></i>Back to site</a>
+            </aside>
+            <div class="admin-main">
+              <div class="row between"><div class="col g-1"><h1 class="t-h2">Hotels</h1><span class="text-secondary">46 hotels · 3 without room types</span></div><button class="btn btn-primary"><i data-icon="plus"></i>Add hotel</button></div>
+              <div class="grid g-4" style="grid-template-columns:repeat(4,1fr)">
+                <div class="card kpi"><span class="t-body-sm text-secondary">Hotels live</span><b class="t-h2 tabular">43</b><span class="t-caption">of 46</span></div>
+                <div class="card kpi"><span class="t-body-sm text-secondary">Nights for sale (30 days)</span><b class="t-h2 tabular">18,420</b><span class="t-caption" style="color:var(--success-600)">generated daily at 02:00</span></div>
+                <div class="card kpi"><span class="t-body-sm text-secondary">Bookings today</span><b class="t-h2 tabular">128</b><span class="t-caption">12 pending</span></div>
+                <div class="card kpi"><span class="t-body-sm text-secondary">Average rating</span><b class="t-h2 tabular">4.62</b><span class="t-caption">from 9,310 reviews</span></div>
+              </div>
+              <div class="row g-3"><div class="input" style="max-width:360px"><i data-icon="search"></i><span class="placeholder">Search by name or city</span></div><span class="chip is-selected">All</span><span class="chip">No room types</span><span class="chip">Rating under 3</span></div>
+              <div class="card" style="overflow:hidden">
+                <table class="table">
+                  <tr><th>Hotel</th><th>Location</th><th>Rating</th><th>Room types</th><th>Status</th><th></th></tr>
+                  <tr><td><div class="row g-3"><div class="media ph-sea" style="width:44px;aspect-ratio:1;border-radius:8px"></div><div class="col"><b>The Harbour House</b><span class="t-caption">ID 12</span></div></div></td><td>Brighton, UK</td><td><span class="rating"><i data-icon="star" class="star"></i>4.86</span></td><td class="tabular">4</td><td><span class="badge badge-success"><span class="dot"></span>Live</span></td><td style="text-align:right"><button class="btn btn-ghost btn-sm btn-icon" aria-label="Edit"><i data-icon="edit" class="icon-sm"></i></button><button class="btn btn-ghost btn-sm btn-icon" aria-label="Delete"><i data-icon="trash" class="icon-sm"></i></button></td></tr>
+                  <tr><td><div class="row g-3"><div class="media ph-desert" style="width:44px;aspect-ratio:1;border-radius:8px"></div><div class="col"><b>Al Qasr Residences</b><span class="t-caption">ID 18</span></div></div></td><td>Dubai, UAE</td><td><span class="rating"><i data-icon="star" class="star"></i>4.91</span></td><td class="tabular">3</td><td><span class="badge badge-success"><span class="dot"></span>Live</span></td><td style="text-align:right"><button class="btn btn-ghost btn-sm btn-icon" aria-label="Edit"><i data-icon="edit" class="icon-sm"></i></button><button class="btn btn-ghost btn-sm btn-icon" aria-label="Delete"><i data-icon="trash" class="icon-sm"></i></button></td></tr>
+                  <tr><td><div class="row g-3"><div class="media ph-alps" style="width:44px;aspect-ratio:1;border-radius:8px"></div><div class="col"><b>Chalet Matterblick</b><span class="t-caption">ID 21</span></div></div></td><td>Zermatt, CH</td><td><span class="rating"><i data-icon="star" class="star"></i>4.78</span></td><td class="tabular">2</td><td><span class="badge badge-success"><span class="dot"></span>Live</span></td><td style="text-align:right"><button class="btn btn-ghost btn-sm btn-icon" aria-label="Edit"><i data-icon="edit" class="icon-sm"></i></button><button class="btn btn-ghost btn-sm btn-icon" aria-label="Delete"><i data-icon="trash" class="icon-sm"></i></button></td></tr>
+                  <tr><td><div class="row g-3"><div class="media ph-city" style="width:44px;aspect-ratio:1;border-radius:8px"></div><div class="col"><b>The Meridian Tower</b><span class="t-caption">ID 30</span></div></div></td><td>Dubai, UAE</td><td><span class="text-muted t-body-sm">New</span></td><td class="tabular">0</td><td><span class="badge badge-warning"><span class="dot"></span>No rooms yet</span></td><td style="text-align:right"><button class="btn btn-ghost btn-sm btn-icon" aria-label="Edit"><i data-icon="edit" class="icon-sm"></i></button><button class="btn btn-ghost btn-sm btn-icon" aria-label="Delete"><i data-icon="trash" class="icon-sm"></i></button></td></tr>
+                </table>
+              </div>
+              <div class="row between t-body-sm text-secondary"><span>Showing 1–20 of 46</span><div class="pagination"><span class="page"><i data-icon="chevron-left" class="icon-sm"></i></span><span class="page is-current">1</span><span class="page">2</span><span class="page">3</span><span class="page"><i data-icon="chevron-right" class="icon-sm"></i></span></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="frame">
+        <span class="frame-label"><b>Add / edit hotel</b> · form <span class="size">1440 × 1100</span></span>
+        <div class="screen screen-desktop">
+          <div class="admin">
+            <aside class="admin-side"><span class="logo" style="color:white;margin:0 8px 24px"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span><a href="#"><i data-icon="chart"></i>Overview</a><a href="#" class="is-active"><i data-icon="building"></i>Hotels</a><a href="#"><i data-icon="bed"></i>Rooms &amp; nights</a><a href="#"><i data-icon="users"></i>Users &amp; roles</a></aside>
+            <div class="admin-main" style="max-width:960px">
+              <div class="row g-2 t-body-sm text-secondary"><a href="#">Hotels</a><i data-icon="chevron-right" class="icon-sm"></i><span>Add hotel</span></div>
+              <h1 class="t-h2">Add hotel</h1>
+              <div class="card card-pad col g-5"><h2 class="t-h4">Basics</h2>
+                <div class="field"><label class="label">Name *</label><div class="input">The Meridian Tower</div></div>
+                <div class="grid g-4" style="grid-template-columns:2fr 1fr"><div class="field"><label class="label">Address *</label><div class="input">Sheikh Zayed Road, Business Bay</div></div><div class="field"><label class="label">Location *</label><div class="input">Dubai</div><span class="hint">Used by search</span></div></div>
+                <div class="grid g-4" style="grid-template-columns:1fr 1fr"><div class="field"><label class="label">City</label><div class="input">Dubai</div></div><div class="field"><label class="label">Country</label><div class="input">United Arab Emirates<span class="input-trailing"><i data-icon="chevron-down"></i></span></div></div></div>
+                <div class="field"><label class="label">Description</label><div class="input" style="height:110px;align-items:flex-start;padding-top:12px">Forty-storey tower with skyline views…</div><span class="hint tabular" style="text-align:right">38 / 5,000</span></div>
+              </div>
+              <div class="card card-pad col g-5"><h2 class="t-h4">Stay details</h2>
+                <div class="grid g-4" style="grid-template-columns:repeat(4,1fr)"><div class="field"><label class="label">Check-in from</label><div class="input">15:00</div></div><div class="field"><label class="label">Check-out by</label><div class="input">12:00</div></div><div class="field"><label class="label">Latitude</label><div class="input tabular">25.1866</div></div><div class="field"><label class="label">Longitude</label><div class="input is-error tabular">255.27</div><span class="error-text">Must be between −180 and 180</span></div></div>
+                <div class="field"><label class="label">Amenities</label><div class="input" style="height:auto;min-height:48px;padding:8px;flex-wrap:wrap;gap:6px"><span class="tag">Pool <i data-icon="x" class="icon-sm"></i></span><span class="tag">Spa <i data-icon="x" class="icon-sm"></i></span><span class="tag">Free Wi-Fi <i data-icon="x" class="icon-sm"></i></span><span class="placeholder" style="padding-left:6px">Add an amenity…</span></div><span class="hint">Up to 50</span></div>
+              </div>
+              <div class="card card-pad col g-5"><h2 class="t-h4">Photos</h2>
+                <div class="grid g-3" style="grid-template-columns:repeat(5,1fr)"><div class="media ph-city" style="aspect-ratio:1"><span class="media-tag badge badge-neutral">Cover</span></div><div class="media ph-pool" style="aspect-ratio:1"></div><div class="media ph-room" style="aspect-ratio:1"></div><div style="aspect-ratio:1;border:1.5px dashed var(--border-input);border-radius:var(--radius-lg);display:grid;place-items:center;color:var(--text-secondary);text-align:center;font-size:14px"><div class="col g-1" style="align-items:center"><i data-icon="plus"></i>Add image URL</div></div></div>
+                <span class="hint">https links only, up to 20. Uploads come with a media service (backend gap).</span>
+              </div>
+              <div class="row between"><button class="btn btn-ghost">Cancel</button><div class="row g-3"><button class="btn btn-secondary">Save draft</button><button class="btn btn-primary">Create hotel</button></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="frames">
+        <div class="frame">
+          <span class="frame-label"><b>Room types &amp; nights</b> · per hotel</span>
+          <div class="card card-pad col g-5" style="width:820px">
+            <div class="row between"><div class="col"><b class="t-h4">The Harbour House · room types</b><span class="t-body-sm text-secondary">Each day at 02:00 the scheduler adds one more night after each room type's last one; "Generate nights" fills a range.</span></div><button class="btn btn-primary btn-sm"><i data-icon="plus"></i>Add room type</button></div>
+            <table class="table">
+              <tr><th>Type</th><th>Rooms</th><th>Price / night</th><th>Nights generated to</th><th></th></tr>
+              <tr><td><b>DELUXE</b></td><td class="tabular">12</td><td class="tabular">£310</td><td>11 Oct 2027</td><td style="text-align:right"><button class="btn btn-secondary btn-sm">Generate nights</button></td></tr>
+              <tr><td><b>SUITE</b></td><td class="tabular">4</td><td class="tabular">£480</td><td>11 Oct 2027</td><td style="text-align:right"><button class="btn btn-secondary btn-sm">Generate nights</button></td></tr>
+              <tr><td><b>SINGLE</b></td><td class="tabular">6</td><td class="tabular">£140</td><td><span class="badge badge-warning">None yet</span></td><td style="text-align:right"><button class="btn btn-secondary btn-sm">Generate nights</button></td></tr>
+            </table>
+          </div>
+        </div>
+        <div class="frame">
+          <span class="frame-label"><b>Generate nights</b> · drawer form</span>
+          <div class="card card-elevated col g-5" style="width:420px;padding:var(--space-6)">
+            <div class="row between"><b class="t-h4">Generate nights</b><button class="btn btn-ghost btn-icon btn-sm" aria-label="Close"><i data-icon="x"></i></button></div>
+            <div class="field"><label class="label">Room type</label><div class="input">SINGLE · The Harbour House<span class="input-trailing"><i data-icon="chevron-down"></i></span></div></div>
+            <div class="grid g-3" style="grid-template-columns:1fr 1fr"><div class="field"><label class="label">From</label><div class="input"><i data-icon="calendar"></i>1 Sept 2027</div></div><div class="field"><label class="label">To</label><div class="input"><i data-icon="calendar"></i>30 Sept 2027</div></div></div>
+            <div class="field"><label class="label">Price override (optional)</label><div class="input"><span class="text-muted">£</span>165</div><span class="hint">Leave empty to use the room type's £140</span></div>
+            <div class="alert alert-info"><i data-icon="info"></i><div>Queued in the background. Existing nights are kept; only missing ones are added.</div></div>
+            <button class="btn btn-primary btn-block">Queue generation</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="frame">
+        <span class="frame-label"><b>Users &amp; roles</b></span>
+        <div class="card" style="overflow:hidden;width:1000px">
+          <table class="table">
+            <tr><th>User</th><th>Email</th><th>Roles</th><th>Joined</th><th></th></tr>
+            <tr><td><div class="row g-3"><span class="avatar avatar-sm">AK</span><b>ann_k</b></div></td><td>ann@example.com</td><td><div class="row g-2"><span class="badge badge-brand">admin</span><span class="badge badge-neutral">user</span></div></td><td>Jan 2027</td><td style="text-align:right"><button class="btn btn-secondary btn-sm">Manage roles</button></td></tr>
+            <tr><td><div class="row g-3"><span class="avatar avatar-sm" style="background:var(--accent-100);color:var(--accent-700)">OA</span><b>omar.a</b></div></td><td>omar@example.com</td><td><span class="badge badge-neutral">user</span></td><td>Mar 2027</td><td style="text-align:right"><button class="btn btn-secondary btn-sm">Manage roles</button></td></tr>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

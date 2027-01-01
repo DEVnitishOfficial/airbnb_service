@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Staywise design: sign in</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/tokens.css" />
+  <link rel="stylesheet" href="assets/ui.css" />
+  <link rel="stylesheet" href="assets/board.css" />
+  <script src="assets/board.js" defer></script>
+  <script src="assets/icons.js" defer></script>
+  <style>
+    .auth { display: grid; grid-template-columns: 1fr 1fr; height: 900px; }
+    .auth-art { position: relative; display: grid; align-content: end; padding: 56px; color: white; }
+    .auth-art::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(6,34,33,0.7)); }
+    .auth-art > * { position: relative; }
+    .auth-form { display: grid; place-items: center; background: var(--bg-surface); }
+    .auth-box { width: 420px; display: grid; gap: var(--space-6); }
+    .or { display: grid; grid-template-columns: 1fr auto 1fr; gap: var(--space-3); align-items: center; color: var(--text-muted); font-size: var(--text-sm); }
+    .or::before, .or::after { content: ""; height: 1px; background: var(--border-subtle); }
+  </style>
+</head>
+<body class="board">
+  <main class="board-main">
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Screen 04 · Sign in</span>
+        <h2>Sign in</h2>
+        <p>Reached from the header or when a signed-out guest presses Reserve; then it says why and returns them to the booking afterwards (<span class="t-mono">?next=/checkout/…</span>, same-site paths only). A wrong email or password gets one message for both, matching the API. After 10 tries in a minute (AUTH_RATE_LIMIT_PER_MINUTE) the gateway answers 429: the form shows the wait time from <span class="t-mono">Retry-After</span>. <b>API:</b> <span class="t-mono">POST /signin</span> → JWT, then <span class="t-mono">GET /profile</span>.</p>
+      </header>
+      <div class="frames">
+        <div class="frame">
+          <span class="frame-label"><b>Sign in</b> · from "Reserve" <span class="size">1440 × 900</span></span>
+          <div class="screen screen-desktop">
+            <div class="auth">
+              <div class="auth-art ph-sea"><span class="logo" style="color:white;position:absolute;top:40px;left:56px"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span>
+                <div class="col g-3" style="max-width:480px"><p class="t-h2" style="color:white">"Woke up to the sea every morning."</p><span style="color:rgba(255,255,255,0.85)">sarah_m · stayed at The Harbour House</span></div></div>
+              <div class="auth-form">
+                <div class="auth-box">
+                  <div class="alert alert-info"><i data-icon="lock"></i><div><strong>Sign in to reserve your room</strong>We'll bring you straight back to The Harbour House, 12–15 Sept.</div></div>
+                  <div class="col g-2"><h1 class="t-h2">Welcome back</h1><p class="text-secondary">Sign in to manage trips and book faster.</p></div>
+                  <div class="field"><label class="label">Email</label><div class="input">ann@example.com</div></div>
+                  <div class="field"><div class="row between"><label class="label">Password</label><a href="#" class="t-body-sm" style="font-weight:600">Forgot password?</a></div><div class="input is-focus">••••••••••<span class="input-trailing"><i data-icon="eye"></i></span></div></div>
+                  <button class="btn btn-primary btn-lg btn-block">Sign in</button>
+                  <div class="or">or</div>
+                  <div class="grid g-3" style="grid-template-columns:1fr 1fr"><button class="btn btn-secondary"><span style="font-weight:700;color:#4285F4">G</span>Google</button><button class="btn btn-secondary"><i data-icon="apple"></i>Apple</button></div>
+                  <p class="t-body-sm text-secondary" style="text-align:center">New to Staywise? <a href="#" style="font-weight:600">Create an account</a></p>
+                  <p class="t-caption" style="text-align:center">Social sign-in is a later phase (not in the API yet).</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="frame">
+          <span class="frame-label"><b>Sign in</b> · wrong password, then rate limited</span>
+          <div class="col g-6">
+            <div class="card card-pad" style="width:480px;display:grid;gap:20px">
+              <div class="alert alert-danger"><i data-icon="alert"></i><div><strong>That email and password don't match</strong>Check both and try again, or reset your password.</div></div>
+              <div class="field"><label class="label">Email</label><div class="input">ann@example.com</div></div>
+              <div class="field"><label class="label">Password</label><div class="input is-error">••••••<span class="input-trailing"><i data-icon="eye"></i></span></div></div>
+              <button class="btn btn-primary btn-lg btn-block">Sign in</button>
+            </div>
+            <div class="card card-pad" style="width:480px;display:grid;gap:20px">
+              <div class="alert alert-warning"><i data-icon="clock"></i><div><strong>Too many attempts</strong>For your security, try again in 0:48.</div></div>
+              <button class="btn btn-primary btn-lg btn-block" disabled>Try again in 0:48</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Screen 05 · Create account</span>
+        <h2>Create account</h2>
+        <p>Rules match the API exactly: username 3–20 characters, valid email, password at least 8. They're checked in the browser with the same Zod schema, so the guest sees problems before sending. A taken email (409) is shown on the email field with a sign-in link. After sign-up the guest is signed in (the app calls <span class="t-mono">/signin</span> with the same details) and a welcome email is queued. <b>API:</b> <span class="t-mono">POST /signup</span>.</p>
+      </header>
+      <div class="frames">
+        <div class="frame">
+          <span class="frame-label"><b>Create account</b> · with validation <span class="size">1440 × 900</span></span>
+          <div class="screen screen-desktop">
+            <div class="auth">
+              <div class="auth-art ph-desert"><span class="logo" style="color:white;position:absolute;top:40px;left:56px"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span>
+                <div class="col g-4" style="max-width:480px"><p class="t-h2" style="color:white">Your next stay, in a few taps.</p>
+                  <div class="col g-3" style="color:rgba(255,255,255,0.92)"><span class="row g-3"><i data-icon="check-circle"></i>See real availability before you pay</span><span class="row g-3"><i data-icon="check-circle"></i>Rooms held while you check out</span><span class="row g-3"><i data-icon="check-circle"></i>All your trips in one place</span></div></div></div>
+              <div class="auth-form">
+                <div class="auth-box">
+                  <div class="col g-2"><h1 class="t-h2">Create your account</h1><p class="text-secondary">It takes less than a minute.</p></div>
+                  <div class="field"><label class="label">Username</label><div class="input">ann_k</div><span class="hint">3–20 characters. Shown on your reviews.</span></div>
+                  <div class="field"><label class="label">Email</label><div class="input is-error">ann@example.com</div><span class="error-text"><i data-icon="alert" class="icon-sm"></i>An account already uses this email. <a href="#" style="font-weight:600">Sign in instead</a></span></div>
+                  <div class="field"><label class="label">Password</label><div class="input is-focus">••••••••••••<span class="input-trailing"><i data-icon="eye-off"></i></span></div>
+                    <div class="row g-2"><div style="flex:1;height:4px;border-radius:2px;background:var(--success-600)"></div><div style="flex:1;height:4px;border-radius:2px;background:var(--success-600)"></div><div style="flex:1;height:4px;border-radius:2px;background:var(--success-600)"></div><div style="flex:1;height:4px;border-radius:2px;background:var(--neutral-200)"></div></div>
+                    <span class="hint">Strong. At least 8 characters; a longer phrase is safest.</span></div>
+                  <label class="row g-3 start"><span class="checkbox is-checked" style="margin-top:2px"><i data-icon="check" class="icon-sm"></i></span><span class="t-body-sm text-secondary">I agree to the <a href="#">Terms</a> and have read the <a href="#">Privacy notice</a>.</span></label>
+                  <label class="row g-3 start"><span class="checkbox" style="margin-top:2px"></span><span class="t-body-sm text-secondary">Send me travel ideas and offers (optional). You can unsubscribe at any time.</span></label>
+                  <button class="btn btn-primary btn-lg btn-block">Create account</button>
+                  <p class="t-body-sm text-secondary" style="text-align:center">Already have an account? <a href="#" style="font-weight:600">Sign in</a></p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="frame">
+          <span class="frame-label"><b>Forgot password</b> · request sent</span>
+          <div class="card card-pad col g-5" style="width:480px;padding:40px">
+            <div style="width:56px;height:56px;border-radius:50%;background:var(--brand-50);display:grid;place-items:center;color:var(--brand-700)"><i data-icon="mail" class="icon-lg"></i></div>
+            <h2 class="t-h3">Check your email</h2>
+            <p class="text-secondary">If an account uses <b style="color:var(--text-primary)">ann@example.com</b>, we've sent a link to reset the password. It works for 30 minutes.</p>
+            <button class="btn btn-secondary btn-block">Back to sign in</button>
+            <p class="t-caption">Same answer whether or not the account exists, so the page can't be used to test emails. Needs a password-reset API (backend gap).</p>
+          </div>
+        </div>
+      </div>
+      <div class="note"><b>Privacy (UK GDPR / EU GDPR):</b> marketing consent is a separate, unticked box; the Terms box is required. Cookie consent appears on first visit with "Reject all" as prominent as "Accept all".</div>
+    </section>
+  </main>
+</body>
+</html>

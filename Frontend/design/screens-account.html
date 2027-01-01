@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Staywise design: trips and reviews</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/tokens.css" />
+  <link rel="stylesheet" href="assets/ui.css" />
+  <link rel="stylesheet" href="assets/board.css" />
+  <script src="assets/board.js" defer></script>
+  <script src="assets/icons.js" defer></script>
+  <style>
+    .page { max-width: 1120px; margin: 0 auto; padding: var(--space-12) var(--space-10) var(--space-20); }
+    .trip { display: grid; grid-template-columns: 240px 1fr auto; gap: var(--space-6); padding: var(--space-4); align-items: center; }
+    .big-star { width: 40px; height: 40px; }
+    .side-nav a { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); color: var(--text-primary); font-weight: 500; }
+    .side-nav a.is-active { background: var(--bg-muted); font-weight: 600; }
+  </style>
+</head>
+<body class="board">
+  <main class="board-main">
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Screen 09 · My trips</span>
+        <h2>Trips</h2>
+        <p>Upcoming first, soonest at the top; past trips offer "Write a review" once the stay is over and until it's reviewed (the review API refuses anything else with 409, so the button is only shown when it will work). <b>API:</b> a guest's booking list is a <b>backend gap</b>; reviews use <span class="t-mono">GET /reviewService/reviews/user?userId=</span> and <span class="t-mono">GET …/reviews/booking?bookingId=</span>.</p>
+      </header>
+      <div class="frame">
+        <span class="frame-label"><b>Trips</b> · desktop <span class="size">1440 × 960</span></span>
+        <div class="screen screen-desktop">
+          <header class="site-header"><span class="logo"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span><nav class="nav"><button class="btn btn-ghost btn-sm"><i data-icon="globe" class="icon-sm"></i>EN · £</button><button class="btn btn-ghost btn-sm" style="background:var(--bg-muted)">Trips</button><span class="user-pill"><i data-icon="menu" class="icon-sm"></i><span class="avatar avatar-sm">AK</span></span></nav></header>
+          <div class="page col g-8">
+            <h1 class="t-h1">Trips</h1>
+            <div class="tabs"><span class="tab is-active">Upcoming · 2</span><span class="tab">Past · 3</span><span class="tab">Cancelled &amp; expired</span></div>
+            <div class="col g-4">
+              <div class="card trip"><div class="media ph-sea" style="aspect-ratio:3/2"></div>
+                <div class="col g-2"><div class="row g-3"><span class="badge badge-success"><span class="dot"></span>Confirmed</span><span class="t-body-sm text-secondary">in 12 days</span></div><b class="t-h4">The Harbour House, Brighton</b><span class="text-secondary">Fri 12 – Mon 15 Sept 2027 · 3 nights · 2 guests · Deluxe double</span><span class="t-caption t-mono">SW-10482</span></div>
+                <div class="col g-2"><button class="btn btn-secondary">View trip</button><button class="btn btn-ghost btn-sm">Get directions</button></div></div>
+              <div class="card trip" style="border-color:var(--warning-600)"><div class="media ph-desert" style="aspect-ratio:3/2"></div>
+                <div class="col g-2"><div class="row g-3"><span class="badge badge-warning"><span class="dot"></span>Pending · awaiting payment</span><span class="t-body-sm" style="color:var(--warning-600);font-weight:600">held for 07:10</span></div><b class="t-h4">Al Qasr Residences, Dubai</b><span class="text-secondary">Thu 2 – Sun 5 Oct 2027 · 3 nights · 2 guests · Suite</span><span class="t-caption t-mono">SW-10511</span></div>
+                <div class="col g-2"><button class="btn btn-primary">Finish booking</button><button class="btn btn-ghost btn-sm">Release rooms</button></div></div>
+            </div>
+            <h2 class="t-h3" style="margin-top:16px">Past</h2>
+            <div class="card trip"><div class="media ph-alps" style="aspect-ratio:3/2"></div>
+              <div class="col g-2"><span class="badge badge-brand" style="align-self:flex-start"><span class="dot"></span>Completed</span><b class="t-h4">Chalet Matterblick, Zermatt</b><span class="text-secondary">Mon 3 – Fri 7 Feb 2027 · 4 nights</span></div>
+              <div class="col g-2"><button class="btn btn-primary"><i data-icon="star"></i>Write a review</button><button class="btn btn-ghost btn-sm">Book again</button></div></div>
+            <div class="card trip"><div class="media ph-dusk" style="aspect-ratio:3/2"></div>
+              <div class="col g-2"><span class="badge badge-brand" style="align-self:flex-start"><span class="dot"></span>Completed</span><b class="t-h4">Casa do Alfama, Lisbon</b><span class="text-secondary">Sat 9 – Tue 12 Nov 2026 · 3 nights</span><span class="rating"><i data-icon="star" class="star"></i><i data-icon="star" class="star"></i><i data-icon="star" class="star"></i><i data-icon="star" class="star"></i><i data-icon="star" class="star" style="opacity:.25"></i><span class="text-secondary" style="font-weight:400">You reviewed this stay</span></span></div>
+              <div class="col g-2"><button class="btn btn-secondary">Edit review</button><button class="btn btn-ghost btn-sm">Book again</button></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Screen 10 · Review</span>
+        <h2>Write and edit a review</h2>
+        <p>Rating 1–5 (required) and a comment up to 1,000 characters (the API's limits). Stars are a radio group: arrow keys change the value, and each star is announced ("4 of 5 stars, very good"). <b>API:</b> <span class="t-mono">POST /reviewService/reviews</span> {bookingId, hotelId, rating, comment}, <span class="t-mono">PUT /reviews/{id}</span>, <span class="t-mono">DELETE /reviews/{id}</span>.</p>
+      </header>
+      <div class="frames">
+        <div class="frame">
+          <span class="frame-label"><b>Review modal</b> · writing</span>
+          <div class="scrim" style="padding:48px;border-radius:12px">
+            <div class="modal" style="width:560px">
+              <div class="modal-head"><div class="row g-3"><div class="media ph-alps" style="width:48px;aspect-ratio:1;border-radius:8px"></div><div class="col"><b>How was Chalet Matterblick?</b><span class="t-caption">3–7 Feb 2027 · 4 nights</span></div></div><button class="btn btn-ghost btn-icon btn-sm" aria-label="Close"><i data-icon="x"></i></button></div>
+              <div class="modal-body">
+                <div class="col g-2" style="align-items:center">
+                  <div class="row g-2" role="radiogroup" aria-label="Rating"><i data-icon="star" class="star big-star"></i><i data-icon="star" class="star big-star"></i><i data-icon="star" class="star big-star"></i><i data-icon="star" class="star big-star"></i><i data-icon="star" class="big-star" style="color:var(--neutral-300)"></i></div>
+                  <b>Very good</b>
+                </div>
+                <div class="field"><label class="label">Tell other guests about your stay</label><div class="input is-focus" style="height:140px;align-items:flex-start;padding-top:12px">Spotless rooms and the best view of the Matterhorn we've had. Breakfast could start a little earlier for ski days.</div><div class="row between"><span class="hint">What stood out? What could be better?</span><span class="hint tabular">118 / 1,000</span></div></div>
+                <p class="t-caption">Reviews show your username (ann_k), never your email.</p>
+              </div>
+              <div class="modal-foot"><button class="btn btn-secondary">Cancel</button><button class="btn btn-primary">Post review</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="frame">
+          <span class="frame-label"><b>Review</b> · posted (toast) and refused (409)</span>
+          <div class="col g-4">
+            <div class="toast"><i data-icon="check-circle" style="color:#7fd6ad"></i><div class="grow"><b>Review posted</b><div class="muted">Thanks, ann_k. It helps other guests choose.</div></div></div>
+            <div class="alert alert-warning" style="width:380px"><i data-icon="info"></i><div><strong>You can review after your stay</strong>Reviews open the day after check-out, 16 Sept.</div></div>
+            <div class="alert alert-info" style="width:380px"><i data-icon="info"></i><div><strong>You've already reviewed this stay</strong>You can edit your review instead.</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Screen 11 · Account</span>
+        <h2>Profile and preferences</h2>
+        <p>Language, currency and units are saved in the browser (and to the account once the API supports it) and apply everywhere at once. <b>API:</b> <span class="t-mono">GET /profile</span>.</p>
+      </header>
+      <div class="frame">
+        <span class="frame-label"><b>Account</b> · desktop <span class="size">1440 × 820</span></span>
+        <div class="screen screen-desktop">
+          <header class="site-header"><span class="logo"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span><nav class="nav"><button class="btn btn-ghost btn-sm">Trips</button><span class="user-pill"><i data-icon="menu" class="icon-sm"></i><span class="avatar avatar-sm">AK</span></span></nav></header>
+          <div class="page" style="display:grid;grid-template-columns:260px 1fr;gap:64px">
+            <nav class="side-nav col g-1"><a href="#" class="is-active"><i data-icon="user"></i>Personal info</a><a href="#"><i data-icon="globe"></i>Language &amp; currency</a><a href="#"><i data-icon="lock"></i>Sign-in &amp; security</a><a href="#"><i data-icon="mail"></i>Notifications</a><a href="#"><i data-icon="star"></i>Your reviews</a><hr class="divider" style="margin:8px 0" /><a href="#" style="color:var(--danger-600)"><i data-icon="log-out"></i>Sign out</a></nav>
+            <div class="col g-8">
+              <div class="row g-5"><span class="avatar avatar-lg">AK</span><div class="col"><h1 class="t-h2">ann_k</h1><span class="text-secondary">Member since January 2027 · 5 trips</span></div></div>
+              <div class="card">
+                <div class="row between" style="padding:var(--space-5) var(--space-6)"><div class="col"><b class="t-body-sm">Username</b><span class="text-secondary">ann_k</span></div><button class="btn btn-link">Edit</button></div><hr class="divider" />
+                <div class="row between" style="padding:var(--space-5) var(--space-6)"><div class="col"><b class="t-body-sm">Email</b><span class="text-secondary">ann@example.com</span></div><span class="badge badge-success"><i data-icon="check" class="icon-sm"></i>Verified</span></div><hr class="divider" />
+                <div class="row between" style="padding:var(--space-5) var(--space-6)"><div class="col"><b class="t-body-sm">Language</b><span class="text-secondary">English (UK)</span></div><button class="btn btn-link">Change</button></div><hr class="divider" />
+                <div class="row between" style="padding:var(--space-5) var(--space-6)"><div class="col"><b class="t-body-sm">Currency</b><span class="text-secondary">£ British pound (GBP)</span></div><button class="btn btn-link">Change</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
