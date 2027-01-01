@@ -1,8 +1,99 @@
 # Frontend (Staywise web app)
 
-The guest and admin web app for the platform. **Status: design for review.**
-There is no app code yet: the design comes first, and the app is built against
-it once it is approved.
+The guest web app for the platform, built with Next.js against the design in
+`design/`.
+
+**Status: foundation.** Working today: the home page, hotel search with a rating
+filter and paging, the hotel page (photos, amenities, rooms with live
+availability for chosen dates, reviews), and sign-up, sign-in and sign-out.
+Booking, payment, trips and the admin screens come next; they need the backend
+work listed under [Backend gaps](#backend-gaps).
+
+## Run it
+
+With the whole stack (from the repo root; the app is the `web` service):
+
+```sh
+docker compose up -d --build
+# open http://localhost:3100
+```
+
+On its own, against a gateway that is already running:
+
+```sh
+cd Frontend
+npm ci
+GATEWAY_URL=http://localhost:3000 npm run dev   # http://localhost:3100
+```
+
+| Script | What it does |
+|---|---|
+| `npm run dev` | Dev server on port 3100 |
+| `npm run build` / `npm start` | Production build (standalone output) and server |
+| `npm run lint` | ESLint (Next.js rules) |
+| `npm run typecheck` | Generates route types, then `tsc --noEmit` |
+| `npm test` | Vitest and Testing Library |
+| `npm run format` | Prettier |
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `GATEWAY_URL` | `http://localhost:3000` | Where the API gateway is; read on the server only |
+
+## How it works
+
+**The browser never holds the token.** The app is a backend-for-frontend:
+
+- Server components call the gateway directly while they render.
+- The browser calls only the app's own route handlers under `app/api/`. They
+  call the gateway for it.
+- Signing in stores the gateway's JWT in an httpOnly, SameSite=Lax cookie
+  (`sw_session`). Secure is set in production. The cookie expires with the
+  token.
+- Script on the page can't read the token, so a cross-site-scripting bug can't
+  steal a session.
+- Route handlers that change state check `Sec-Fetch-Site` (or `Origin`). Another
+  site can't sign a visitor in or out, so login CSRF is blocked.
+
+**Visitors keep their own rate limits.** Every gateway call forwards the
+visitor's address in `X-Forwarded-For`. The gateway trusts that header only
+from the web app's network (`WEB_SUBNET`, the default `TRUSTED_PROXIES` in
+compose). In production the app must sit behind a proxy that sets the header.
+
+**Anyone can browse.** The gateway serves hotel, room and review reads to guests.
+If a token is sent, it is still checked, so a bad token gets 401, not a
+silently anonymous answer.
+
+**Rendering.** Cache Components and Partial Prerendering are on:
+
+- Each page's shell is prerendered.
+- Anything that reads cookies, search parameters or live data streams in
+  inside `<Suspense>`, with a skeleton in its place until then.
+
+**At the API boundary:**
+
+- Every gateway response is validated with Zod (`lib/api/schemas.ts`). A
+  changed API fails loudly (502) instead of rendering `undefined`.
+- Errors use the gateway's envelope and codes (`lib/api/errors.ts`). The UI
+  shows `Retry-After` countdowns and a support reference.
+
+**Design tokens.** `app/globals.css` imports `design/assets/tokens.css` and
+maps it onto Tailwind v4's theme with `@theme inline reference`:
+
+- Tailwind's default palette and scales are removed, so a utility class can
+  only use a design token.
+- `reference` keeps Tailwind from emitting variables that point at themselves.
+
+**Formatting.** Money is handled in minor units and formatted with `Intl` (GBP,
+en-GB for now). Stay dates are UTC calendar days, so a night never shifts with
+the visitor's time zone.
+
+| Folder | What is in it |
+|---|---|
+| `app/` | Routes: pages, `api/` route handlers, layout, error and not-found pages |
+| `components/` | UI primitives (`ui/`), hotel and auth components, header, footer, search bar |
+| `lib/` | Gateway client and schemas, session cookie, dates, money, redirects |
+| `stores/` | Zustand store for the search draft (kept for the browser tab) |
+| `design/` | The design board and tokens (below) |
 
 ## Design
 
@@ -27,24 +118,15 @@ npx serve Frontend/design
 "Staywise" is a placeholder brand. The name, logo mark and colours live in the
 token file, so a client's brand replaces them without a redesign.
 
-## Planned stack
+## Still to add
 
-| Concern | Choice | Why |
-|---|---|---|
-| Framework | Next.js (App Router) and TypeScript | Server rendering for SEO on the hotel and search pages; one codebase for guests and admins |
-| Styling | Tailwind CSS v4, themed from `tokens.css` | Utility classes that can only use design tokens |
-| Components | Radix primitives (via shadcn/ui), restyled | Accessible focus, keyboard and ARIA behaviour out of the box |
-| Server data | TanStack Query | Caching, retries, prefetching, optimistic updates |
-| Client state | Zustand | The search draft, locale and currency, UI state |
-| Forms | React Hook Form and Zod | The same validation rules as the API |
-| API types | openapi-typescript, from the gateway's `/openapi.yaml` | The compiler catches drift from the API |
-| i18n | next-intl | en-GB first; then en-US, de, fr and ar (RTL) |
-| Maps | MapLibre GL | Open source, no per-load fees |
-| Payments | Stripe Elements | Card data never touches our servers (PCI SAQ A) |
-| Testing | Vitest, Testing Library, Playwright, axe | Unit, component, end-to-end and accessibility tests |
-
-The app will be a sixth service in `docker-compose.yml`. It talks only to the
-gateway, and keeps the JWT in an httpOnly cookie.
+| Concern | Plan |
+|---|---|
+| Booking and payment | Stripe Elements; card data never touches our servers (PCI SAQ A) |
+| i18n | next-intl: en-GB first, then en-US, de, fr and ar (right to left) |
+| Maps | MapLibre GL |
+| API types | openapi-typescript from the gateway's `/openapi.yaml`, next to the Zod schemas |
+| Testing | Playwright end-to-end runs with axe accessibility checks |
 
 ## Backend gaps
 
@@ -60,6 +142,9 @@ Screens in the design that need API work first:
 | Password reset | Request and reset endpoints, plus a reset email template |
 | Hotel photos | Upload (a media service with S3 or R2 storage); today only https URLs can be set |
 | Preferences | Save language and currency to the account |
+| Search results | Hotel search returns no city, photo or from-price, so result cards show the address and a placeholder image |
+| Currency | Hotels and rooms have no currency; prices are shown in GBP |
+| Reviews | Reviews have no id or date, so the list can't be sorted by date or linked |
 
 Bugs found while running the Postman collection against the stack, now fixed:
 

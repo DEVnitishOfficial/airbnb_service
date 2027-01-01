@@ -1,0 +1,249 @@
+@import "tailwindcss";
+/* The design tokens are the single source of truth; this file only maps them. */
+@import "../design/assets/tokens.css";
+
+/*
+ * Tailwind theme, built only from the design tokens.
+ * - "--*: initial" drops Tailwind's defaults, so a class can only use a token
+ *   (no stray greys, sizes or shadows).
+ * - "inline" makes each utility read the token directly, e.g.
+ *   .text-sm { font-size: var(--text-sm) }.
+ * - "reference" stops Tailwind from re-declaring the variables. Many token
+ *   names match Tailwind's (--text-sm, --radius-md), and a re-declaration
+ *   would be a self-reference that wipes the token.
+ */
+@theme inline reference {
+  --*: initial;
+
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
+
+  --spacing: 0.25rem; /* the 4 px grid: p-4 is 16 px */
+
+  /* Scales */
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-brand-200: var(--brand-200);
+  --color-brand-300: var(--brand-300);
+  --color-brand-400: var(--brand-400);
+  --color-brand-500: var(--brand-500);
+  --color-brand-600: var(--brand-600);
+  --color-brand-700: var(--brand-700);
+  --color-brand-800: var(--brand-800);
+  --color-brand-900: var(--brand-900);
+  --color-brand-950: var(--brand-950);
+  --color-accent-100: var(--accent-100);
+  --color-accent-300: var(--accent-300);
+  --color-accent-500: var(--accent-500);
+  --color-accent-700: var(--accent-700);
+  --color-neutral-0: var(--neutral-0);
+  --color-neutral-25: var(--neutral-25);
+  --color-neutral-50: var(--neutral-50);
+  --color-neutral-100: var(--neutral-100);
+  --color-neutral-200: var(--neutral-200);
+  --color-neutral-300: var(--neutral-300);
+  --color-neutral-400: var(--neutral-400);
+  --color-neutral-500: var(--neutral-500);
+  --color-neutral-600: var(--neutral-600);
+  --color-neutral-700: var(--neutral-700);
+  --color-neutral-800: var(--neutral-800);
+  --color-neutral-900: var(--neutral-900);
+  --color-success-50: var(--success-50);
+  --color-success-600: var(--success-600);
+  --color-warning-50: var(--warning-50);
+  --color-warning-600: var(--warning-600);
+  --color-danger-50: var(--danger-50);
+  --color-danger-600: var(--danger-600);
+  --color-info-50: var(--info-50);
+  --color-info-600: var(--info-600);
+  --color-white: #ffffff;
+
+  /* Roles: components use these */
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-muted: var(--bg-muted);
+  --color-inverse: var(--bg-inverse);
+  --color-fg: var(--text-primary);
+  --color-fg-secondary: var(--text-secondary);
+  --color-fg-muted: var(--text-muted);
+  --color-fg-inverse: var(--text-inverse);
+  --color-link: var(--text-link);
+  --color-line-subtle: var(--border-subtle);
+  --color-line: var(--border-default);
+  --color-line-strong: var(--border-strong);
+  --color-line-input: var(--border-input);
+  --color-action: var(--action-primary);
+  --color-action-hover: var(--action-primary-hover);
+  --color-action-pressed: var(--action-primary-pressed);
+
+  /* Type */
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --text-xs: var(--text-xs);
+  --text-xs--line-height: var(--leading-xs);
+  --text-sm: var(--text-sm);
+  --text-sm--line-height: var(--leading-sm);
+  --text-base: var(--text-base);
+  --text-base--line-height: var(--leading-base);
+  --text-lg: var(--text-lg);
+  --text-lg--line-height: var(--leading-lg);
+  --text-xl: var(--text-xl);
+  --text-xl--line-height: var(--leading-xl);
+  --text-2xl: var(--text-2xl);
+  --text-2xl--line-height: var(--leading-2xl);
+  --text-3xl: var(--text-3xl);
+  --text-3xl--line-height: var(--leading-3xl);
+  --text-4xl: var(--text-4xl);
+  --text-4xl--line-height: var(--leading-4xl);
+  --text-5xl: var(--text-5xl);
+  --text-5xl--line-height: var(--leading-5xl);
+  --text-6xl: var(--text-6xl);
+  --text-6xl--line-height: var(--leading-6xl);
+  --font-weight-normal: var(--weight-regular);
+  --font-weight-regular: var(--weight-regular);
+  --font-weight-medium: var(--weight-medium);
+  --font-weight-semibold: var(--weight-semibold);
+  --font-weight-bold: var(--weight-bold);
+
+  /* Shape and depth */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --radius-full: var(--radius-full);
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --container-page: var(--container-max);
+  --ease-standard: var(--ease-standard);
+  --animate-spin: spin 0.8s linear infinite;
+  --animate-pulse: pulse 1.6s var(--ease-standard) infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* next/font self-hosts the fonts under generated family names; point the
+   font tokens at them (the fallbacks stay as the tokens define them). */
+:root {
+  --font-display: var(--font-fraunces), "Georgia", serif;
+  --font-sans:
+    var(--font-inter), var(--font-plex-arabic), system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--leading-base);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--brand-100);
+  }
+}
+
+/* The type styles of the design board (ui.css .t-*) */
+@utility t-display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: var(--text-6xl);
+  line-height: var(--leading-6xl);
+  letter-spacing: -0.02em;
+}
+@utility t-h1 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: var(--text-5xl);
+  line-height: var(--leading-5xl);
+  letter-spacing: -0.02em;
+}
+@utility t-h2 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: var(--text-4xl);
+  line-height: var(--leading-4xl);
+  letter-spacing: -0.015em;
+}
+@utility t-h3 {
+  font-weight: 600;
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
+  letter-spacing: -0.01em;
+}
+@utility t-title {
+  font-weight: 600;
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+}
+@utility t-overline {
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Photo placeholders for hotels without images (ui.css .ph-*) */
+@utility ph-sea {
+  background: linear-gradient(
+    160deg,
+    #cfe7ea 0%,
+    #8cc3c9 35%,
+    #3f8f99 62%,
+    #e9d8b8 63%,
+    #d7c09a 100%
+  );
+}
+@utility ph-dusk {
+  background: linear-gradient(170deg, #f3d9c1 0%, #e6a985 30%, #8d6d8f 60%, #31405f 100%);
+}
+@utility ph-city {
+  background: linear-gradient(
+    180deg,
+    #dfe8ef 0%,
+    #b7c6d4 40%,
+    #5b6f83 41%,
+    #46586b 70%,
+    #2c3a47 100%
+  );
+}
+@utility ph-desert {
+  background: linear-gradient(175deg, #f7ead3 0%, #efd3a4 40%, #d5a062 70%, #a76f3b 100%);
+}
+@utility ph-alps {
+  background: linear-gradient(
+    170deg,
+    #eef3f7 0%,
+    #c7d6e3 35%,
+    #ffffff 36%,
+    #7f93a6 55%,
+    #3e5165 100%
+  );
+}
+@utility ph-forest {
+  background: linear-gradient(170deg, #e6eee2 0%, #a9c19b 35%, #5e7f55 65%, #2f4a2e 100%);
+}
