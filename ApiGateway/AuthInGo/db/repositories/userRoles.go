@@ -9,7 +9,7 @@ import (
 )
 
 type UserRoleRepository interface {
-	GetUserRoles(userId int64) ([]*models.Role, error)
+	GetUserRoles(userId int64) ([]*models.UserRole, error)
 	GetAllUserAndTheirRoles() ([]*models.UserRole, error)
 	AssignRoleToUser(userId int64, roleId int64) error
 	RemoveRoleFromUser(userId int64, roleId int64) error
@@ -28,7 +28,7 @@ func NewUserRoleRepository(_db *sql.DB) UserRoleRepository {
 	}
 }
 
-func (u *UserRoleRepositoryImpl) GetUserRoles(userId int64) ([]*models.Role, error) {
+func (u *UserRoleRepositoryImpl) GetUserRoles(userId int64) ([]*models.UserRole, error) {
 	query := `
 		SELECT u.id, u.username, u.email, r.id, r.name, r.description
 		FROM user_roles ur
@@ -41,9 +41,9 @@ func (u *UserRoleRepositoryImpl) GetUserRoles(userId int64) ([]*models.Role, err
 	}
 	defer rows.Close()
 
-	var roles []*models.Role
+	var roles []*models.UserRole
 	for rows.Next() {
-		role := &models.Role{}
+		role := &models.UserRole{}
 		if err := rows.Scan(&role.UserId, &role.UserName, &role.Email, &role.RoleId, &role.RoleName, &role.Description); err != nil {
 			return nil, err
 		}

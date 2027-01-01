@@ -3,12 +3,25 @@ package utils
 import (
 	"AuthInGo/requestctx"
 	"AuthInGo/servicetoken"
+	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"strings"
+	"time"
 )
+
+// UpstreamTimeout bounds one proxied call, from dialing the service to the
+// last byte of its answer. The server's WriteTimeout is set 2s above it:
+// past WriteTimeout, Go closes the client's connection without a response,
+// while the service may still finish the work. With this deadline the
+// gateway gives up first and answers 504 in the usual envelope.
+const UpstreamTimeout = 8 * time.Second
+
+// upstreamTimeout is UpstreamTimeout, shortened by tests.
+var upstreamTimeout = UpstreamTimeout
 
 // ProxyToService forwards requests to targetBaseUrl with pathPrefix removed.
 // internalToken is the shared service token: pass it only for our own
@@ -61,9 +74,19 @@ func ProxyToService(targetBaseUrl string, pathPrefix string, internalToken strin
 	// cause goes to the request's access log line, with its correlation id,
 	// and never to the client.
 	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+		if errors.Is(err, context.DeadlineExceeded) {
+			// The service may still complete the request, for example
+			// create a booking, so the client must not assume it failed.
+			_ = WriteJSONErrorResponse(w, http.StatusGatewayTimeout, "service timed out; the request may still complete", err)
+			return
+		}
 		_ = WriteJSONErrorResponse(w, http.StatusBadGateway, "service unavailable", err)
 	}
 
-	return proxy.ServeHTTP
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), upstreamTimeout)
+		defer cancel()
+		proxy.ServeHTTP(w, r.WithContext(ctx))
+	}
 
 }

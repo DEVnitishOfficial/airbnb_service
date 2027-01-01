@@ -1694,8 +1694,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 201 or 200 or 400 or 409\", () => pm.expect(pm.response.code).to.be.oneOf([201,200,400,409]));",
-                  "if (pm.response.code < 300) { const d = pm.response.json().data; const v = d && (d.roleId ?? d.id); if (v !== undefined && v !== null) { pm.environment.set(\"roleId\", String(v)); console.log(\"saved roleId =\", v); } }"
+                  "pm.test(\"status is 201 or 409 (name exists)\", () => pm.expect(pm.response.code).to.be.oneOf([201,409]));",
+                  "if (pm.response.code < 300) { const d = pm.response.json().data; const v = d && d.roleId; if (v !== undefined && v !== null) { pm.environment.set(\"roleId\", String(v)); console.log(\"saved roleId =\", v); } }"
                 ]
               }
             }

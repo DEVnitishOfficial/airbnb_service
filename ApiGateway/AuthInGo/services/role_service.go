@@ -6,6 +6,12 @@ import (
 	"log/slog"
 )
 
+// ErrRoleNameTaken means another role already has the name.
+var ErrRoleNameTaken = db.ErrRoleNameTaken
+
+// ErrRoleNotFound means no role has the id.
+var ErrRoleNotFound = db.ErrRoleNotFound
+
 type RoleService interface {
 	GetRoleByIdService(id int64) (*models.Role, error)
 	GetRoleByNameService(name string) (*models.Role, error)

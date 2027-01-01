@@ -12,9 +12,14 @@ import (
 )
 
 type stubRepo struct {
-	db.ReviewRepository // only Create is used
+	db.ReviewRepository // only Create and GetByHotelId are used
 	created             int
 	createErr           error
+	byHotel             []*models.Review
+}
+
+func (s *stubRepo) GetByHotelId(int64) ([]*models.Review, error) {
+	return s.byHotel, nil
 }
 
 func (s *stubRepo) Create(userId, bookingId, hotelId int64, comment string, rating int) (*models.Review, error) {
@@ -110,5 +115,18 @@ func TestSecondReviewOfABookingIsAConflict(t *testing.T) {
 
 	if !errors.Is(err, ErrBookingAlreadyReviewed) {
 		t.Fatalf("err = %v, want ErrBookingAlreadyReviewed", err)
+	}
+}
+
+// A hotel with no reviews answers an empty list, without asking the auth
+// service for users (it rejects an empty id list, which used to become a 500).
+func TestHotelWithNoReviewsAnswersAnEmptyList(t *testing.T) {
+	s := newService(&stubRepo{}, stubBookings{}, checkOut)
+	got, err := s.GetReviewsByHotelId(context.Background(), "4", "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got == nil || len(got) != 0 {
+		t.Fatalf("got %#v, want an empty, non-nil list", got)
 	}
 }

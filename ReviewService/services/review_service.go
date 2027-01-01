@@ -262,8 +262,9 @@ func (r *ReviewServiceImpl) GetReviewsByHotelId(ctx context.Context, hotelId str
 		userMap[user.Id] = user
 	}
 
-	// Combine responses into []*models.ReviewWithUser
-	var result []*models.ReviewWithUser
+	// Combine responses into []*models.ReviewWithUser. Never nil, so a hotel
+	// with no reviews answers [] rather than null.
+	result := make([]*models.ReviewWithUser, 0, len(reviews))
 	for _, rev := range reviews {
 		u := userMap[rev.UserId]
 		result = append(result, &models.ReviewWithUser{

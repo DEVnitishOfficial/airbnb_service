@@ -13,6 +13,8 @@ info:
     Routes marked admin need the admin role; "self or admin" routes also accept the
     user the path or query names. Requests are rate limited per client (429 with
     Retry-After); sign-in and sign-up have a stricter limit.
+    A call a service does not answer within 8 s gets 504 (UNAVAILABLE); the service may
+    still complete it, so read the result back before retrying a write.
 
     Every response carries `X-Correlation-ID`. Send your own (8-64 characters of
     letters, digits, `.`, `_`, `:`, `-`) to follow a request through the services' logs.
@@ -162,7 +164,7 @@ paths:
       tags: [roles]
       summary: Create a role (admin)
       requestBody: { $ref: "#/components/requestBodies/Role" }
-      responses: { "201": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Error" } }
+      responses: { "201": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
   /role/getall:
     get:
       tags: [roles]
@@ -186,13 +188,13 @@ paths:
       summary: Update a role (admin)
       parameters: [{ $ref: "#/components/parameters/Id" }]
       requestBody: { $ref: "#/components/requestBodies/Role" }
-      responses: { "200": { $ref: "#/components/responses/Ok" } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
   /role/deletebyid/{id}:
     delete:
       tags: [roles]
       summary: Delete a role (admin)
       parameters: [{ $ref: "#/components/parameters/Id" }]
-      responses: { "200": { $ref: "#/components/responses/Ok" } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } }
 
   /permission/create:
     post:

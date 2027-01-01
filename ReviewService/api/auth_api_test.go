@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -87,5 +88,56 @@ func TestFetchUsersByIdsStopsWhenTheCallerGoesAway(t *testing.T) {
 func TestAuthClientHasATimeout(t *testing.T) {
 	if authClient.Timeout != AuthRequestTimeout || AuthRequestTimeout <= 0 {
 		t.Fatalf("auth client timeout = %v, want %v", authClient.Timeout, AuthRequestTimeout)
+	}
+}
+
+func TestFetchUsersByIdsWithNoIdsMakesNoCall(t *testing.T) {
+	called := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusBadRequest) // what the gateway answers for []
+	}))
+	t.Cleanup(server.Close)
+	previous := authServiceURL
+	SetAuthServiceURL(server.URL)
+	t.Cleanup(func() { SetAuthServiceURL(previous) })
+
+	users, err := FetchUsersByIds(context.Background(), nil, "")
+	if err != nil || len(users) != 0 || called {
+		t.Fatalf("users=%v err=%v called=%v, want none, no error, no call", users, err, called)
+	}
+}
+
+func TestFetchUsersByIdsSplitsLargeListsIntoBatches(t *testing.T) {
+	var batches []int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var ids []int64
+		_ = json.NewDecoder(r.Body).Decode(&ids)
+		if len(ids) == 0 || len(ids) > MaxIdsPerLookup {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		batches = append(batches, len(ids))
+		data := map[string]map[string]int64{}
+		for _, id := range ids {
+			data[strconv.FormatInt(id, 10)] = map[string]int64{"id": id}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	}))
+	t.Cleanup(server.Close)
+	previous := authServiceURL
+	SetAuthServiceURL(server.URL)
+	t.Cleanup(func() { SetAuthServiceURL(previous) })
+
+	ids := make([]int64, 250)
+	for i := range ids {
+		ids[i] = int64(i + 1)
+	}
+	users, err := FetchUsersByIds(context.Background(), ids, "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(users) != 250 || len(batches) != 3 || batches[0] != 100 || batches[2] != 50 {
+		t.Fatalf("got %d users in batches %v, want 250 in [100 100 50]", len(users), batches)
 	}
 }

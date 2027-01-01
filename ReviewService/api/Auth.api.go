@@ -12,10 +12,15 @@ import (
 	"time"
 )
 
-// AuthRequestTimeout bounds each user lookup, matching the HotelService client:
-// a gateway that accepts the connection but never answers must not hold the
-// reviews request open indefinitely.
-const AuthRequestTimeout = 10 * time.Second
+// AuthRequestTimeout bounds each user lookup: a gateway that accepts the
+// connection but never answers must not hold the reviews request open. It is
+// well under the gateway's 8s limit for the whole reviews call, so a slow
+// lookup fails here, with a logged cause, before the gateway gives up.
+const AuthRequestTimeout = 5 * time.Second
+
+// MaxIdsPerLookup is the most user ids the auth service accepts in one call
+// (the gateway's dto.MaxBulkUserIDs).
+const MaxIdsPerLookup = 100
 
 var authClient = &http.Client{Timeout: AuthRequestTimeout}
 
@@ -31,10 +36,25 @@ func SetAuthServiceURL(baseURL string) {
 	authServiceURL = baseURL
 }
 
-// FetchUsersByIds asks the auth service for the given users. The call ends
-// when ctx is cancelled (for example, the client disconnects) or after
-// AuthRequestTimeout, whichever comes first.
+// FetchUsersByIds asks the auth service for the given users, at most
+// MaxIdsPerLookup per call. No ids means no users and no call: the auth
+// service rejects an empty list. Each call ends when ctx is cancelled (for
+// example, the client disconnects) or after AuthRequestTimeout, whichever
+// comes first.
 func FetchUsersByIds(ctx context.Context, userIds []int64, authHeader string) ([]dto.UserDTO, error) {
+	var users []dto.UserDTO
+	for start := 0; start < len(userIds); start += MaxIdsPerLookup {
+		end := min(start+MaxIdsPerLookup, len(userIds))
+		batch, err := fetchUsersBatch(ctx, userIds[start:end], authHeader)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, batch...)
+	}
+	return users, nil
+}
+
+func fetchUsersBatch(ctx context.Context, userIds []int64, authHeader string) ([]dto.UserDTO, error) {
 	url := authServiceURL + "/getbulkinfobyids"
 
 	jsonData, err := json.Marshal(userIds)
