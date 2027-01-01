@@ -13,11 +13,8 @@ CREATE TABLE IF NOT EXISTS user_roles(
 INSERT INTO user_roles(user_id, role_id)
 SELECT id, 2 FROM users;
 
-INSERT INTO user_roles(user_id, role_id)
-SELECT id, 1 FROM users WHERE email = 'nkumar52@r1rcm.com';
-
-INSERT INTO user_roles(user_id, role_id)
-SELECT id, 3 FROM users WHERE email = 'test@gmail.com';
+-- Admins are not named here: after signing up, make one with
+-- "gateway promote-admin <email>" (see the Readme).
 
 -- +goose Down
 -- +goose StatementBegin
