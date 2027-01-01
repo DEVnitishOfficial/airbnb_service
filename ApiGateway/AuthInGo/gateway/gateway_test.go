@@ -258,8 +258,59 @@ func TestTrailingSlashMatchesTheSameRoute(t *testing.T) {
 
 func TestListedRouteNeedsAToken(t *testing.T) {
 	f := newFixture(t)
-	if code := f.send(http.MethodGet, "/hotelService/api/v1/hotels/allhotel", ""); code != http.StatusUnauthorized {
+	if code := f.send(http.MethodPost, "/bookingService/api/v1/booking", ""); code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", code)
+	}
+	if code := f.send(http.MethodPost, "/hotelService/api/v1/hotels", ""); code != http.StatusUnauthorized {
+		t.Fatalf("admin route without a token: status = %d, want 401", code)
+	}
+}
+
+// Guests browse hotels and room types without an account.
+func TestGuestsCanBrowseHotels(t *testing.T) {
+	f := newFixture(t)
+	for _, r := range []struct{ method, path string }{
+		{http.MethodGet, "/hotelService/api/v1/hotels/search?q=sea"},
+		{http.MethodGet, "/hotelService/api/v1/hotels/allhotel"},
+		{http.MethodGet, "/hotelService/api/v1/hotels/id/4"},
+		{http.MethodGet, "/hotelService/api/v1/room-categories/hotel/4"},
+		{http.MethodGet, "/hotelService/api/v1/room-categories/9"},
+		{http.MethodPost, "/hotelService/api/v1/rooms/available"},
+	} {
+		if code := f.send(r.method, r.path, ""); code != http.StatusTeapot {
+			t.Errorf("%s %s as a guest: status %d, want the backend's 418", r.method, r.path, code)
+		}
+	}
+	if got := f.hotel.last().Header.Get("X-User-ID"); got != "" {
+		t.Fatalf("a guest request reached the service with X-User-ID %q", got)
+	}
+}
+
+func TestPublicRouteStillChecksASentToken(t *testing.T) {
+	f := newFixture(t)
+	if code := f.send(http.MethodGet, "/hotelService/api/v1/hotels/search", "not-a-token"); code != http.StatusUnauthorized {
+		t.Fatalf("bad token on a public route: status %d, want 401", code)
+	}
+	if code := f.send(http.MethodGet, "/hotelService/api/v1/hotels/search", f.userToken); code != http.StatusTeapot {
+		t.Fatalf("valid token on a public route: status %d, want 418", code)
+	}
+	if got := f.hotel.last().Header.Get("X-User-ID"); got != "1" {
+		t.Fatalf("X-User-ID = %q, want the token's user", got)
+	}
+}
+
+// Writes stay behind roles: only reads are public.
+func TestOnlyReadsArePublic(t *testing.T) {
+	for _, svc := range DefaultServices(Upstreams{Hotel: DefaultHotelURL, Booking: DefaultBookingURL, Review: DefaultReviewURL}) {
+		for _, rt := range svc.Routes {
+			if !slices.Contains(rt.Roles, Guest) {
+				continue
+			}
+			readOnly := rt.Method == http.MethodGet || rt.Pattern == "/api/v1/rooms/available"
+			if !readOnly {
+				t.Errorf("%s %s%s is public but changes data", rt.Method, svc.Prefix, rt.Pattern)
+			}
+		}
 	}
 }
 

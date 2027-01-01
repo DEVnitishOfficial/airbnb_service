@@ -12,6 +12,7 @@ import (
 	"AuthInGo/utils"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -32,7 +33,12 @@ type Service struct {
 	Routes []Route
 }
 
+// Guest is the pseudo-role of a route anyone may call, signed in or not. It
+// must be listed on purpose: a route with no roles is a configuration error.
+const Guest = "guest"
+
 var (
+	public    = []string{Guest}
 	anyUser   = []string{"user", "admin"}
 	adminOnly = []string{"admin"}
 )
@@ -45,16 +51,16 @@ func DefaultServices(u Upstreams) []Service {
 			Prefix: "/hotelService",
 			Target: u.Hotel,
 			Routes: []Route{
-				{http.MethodGet, "/api/v1/hotels/allhotel", anyUser},
-				{http.MethodGet, "/api/v1/hotels/search", anyUser},
-				{http.MethodGet, "/api/v1/hotels/id/{id}", anyUser},
-				{http.MethodPost, "/api/v1/rooms/available", anyUser},
+				{http.MethodGet, "/api/v1/hotels/allhotel", public},
+				{http.MethodGet, "/api/v1/hotels/search", public},
+				{http.MethodGet, "/api/v1/hotels/id/{id}", public},
+				{http.MethodPost, "/api/v1/rooms/available", public},
 				{http.MethodPost, "/api/v1/hotels", adminOnly},
 				{http.MethodPut, "/api/v1/hotels/updateById/{id}", adminOnly},
 				{http.MethodDelete, "/api/v1/hotels/deleteById/{id}", adminOnly},
 				{http.MethodPost, "/api/v1/room-generation", adminOnly},
-				{http.MethodGet, "/api/v1/room-categories/hotel/{hotelId}", anyUser},
-				{http.MethodGet, "/api/v1/room-categories/{id}", anyUser},
+				{http.MethodGet, "/api/v1/room-categories/hotel/{hotelId}", public},
+				{http.MethodGet, "/api/v1/room-categories/{id}", public},
 				{http.MethodPost, "/api/v1/room-categories", adminOnly},
 				{http.MethodDelete, "/api/v1/room-categories/{id}", adminOnly},
 			},
@@ -73,7 +79,7 @@ func DefaultServices(u Upstreams) []Service {
 			Routes: []Route{
 				{http.MethodGet, "/reviews", anyUser},
 				{http.MethodGet, "/reviews/user", anyUser},
-				{http.MethodGet, "/reviews/hotel", anyUser},
+				{http.MethodGet, "/reviews/hotel", public},
 				{http.MethodGet, "/reviews/booking", anyUser},
 				{http.MethodGet, "/reviews/{id}", anyUser},
 				{http.MethodPost, "/reviews", anyUser},
@@ -100,6 +106,12 @@ func NewGatewayRouter(auth *middlewares.Authenticator, services []Service, inter
 			sr.NotFound(notFound)
 			sr.MethodNotAllowed(notFound)
 			for _, rt := range svc.Routes {
+				if slices.Contains(rt.Roles, Guest) {
+					// Browsing needs no account. A token, if sent, is still
+					// checked, so the service sees who is asking.
+					sr.With(auth.AuthenticateIfPresent).Method(rt.Method, rt.Pattern, proxy)
+					continue
+				}
 				sr.With(auth.Authenticate, auth.RequireAnyRole(rt.Roles...)).Method(rt.Method, rt.Pattern, proxy)
 			}
 		})

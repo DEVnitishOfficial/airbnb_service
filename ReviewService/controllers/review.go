@@ -173,16 +173,13 @@ func (rc *ReviewController) GetReviewsByUserId(w http.ResponseWriter, r *http.Re
 func (rc *ReviewController) GetReviewsByHotelId(w http.ResponseWriter, r *http.Request) {
 	slog.Debug("Fetching reviews by hotel ID in ReviewController")
 
-	// Forwarded to the auth service; never log it, it is the caller's credential.
-	authHeader := r.Header.Get("Authorization")
-
 	id, ok := idQuery(w, r, "hotelId", "Hotel ID")
 	if !ok {
 		return
 	}
 	hotelId := strconv.FormatInt(id, 10)
 
-	reviews, err := rc.ReviewService.GetReviewsByHotelId(r.Context(), hotelId, authHeader)
+	reviews, err := rc.ReviewService.GetReviewsByHotelId(r.Context(), hotelId)
 	if err != nil {
 		utils.WriteJsonErrorResponse(w, http.StatusInternalServerError, "Failed to fetch reviews by hotel ID", err)
 		return

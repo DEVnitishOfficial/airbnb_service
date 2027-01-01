@@ -143,7 +143,7 @@ paths:
   /getbulkinfobyids:
     post:
       tags: [users]
-      summary: Usernames for a list of user ids (any signed-in user; no emails)
+      summary: Usernames for a list of user ids (any signed-in user, or a backend service with X-Internal-Token; no emails)
       requestBody:
         required: true
         content:
@@ -331,12 +331,14 @@ paths:
     get:
       tags: [hotels]
       summary: One page of hotels, oldest first
+      security: [{}, { bearer: [] }] # public; a token, if sent, is checked
       parameters: [{ $ref: "#/components/parameters/Page" }, { $ref: "#/components/parameters/Limit" }]
       responses: { "200": { $ref: "#/components/responses/Page" } }
   /hotelService/api/v1/hotels/search:
     get:
       tags: [hotels]
       summary: Search hotels, best rated first
+      security: [{}, { bearer: [] }] # public; a token, if sent, is checked
       parameters:
         - { name: q, in: query, description: Words in the name or address, schema: { type: string, maxLength: 100 } }
         - { name: location, in: query, schema: { type: string, maxLength: 100 } }
@@ -348,6 +350,7 @@ paths:
     get:
       tags: [hotels]
       summary: A hotel with its rooms
+      security: [{}, { bearer: [] }] # public; a token, if sent, is checked
       parameters: [{ $ref: "#/components/parameters/Id" }]
       responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } }
   /hotelService/api/v1/hotels/updateById/{id}:
@@ -395,12 +398,14 @@ paths:
     get:
       tags: [rooms]
       summary: A hotel's room types
+      security: [{}, { bearer: [] }] # public; a token, if sent, is checked
       parameters: [{ name: hotelId, in: path, required: true, schema: { type: integer } }]
       responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } }
   /hotelService/api/v1/room-categories/{id}:
     get:
       tags: [rooms]
       summary: A room type
+      security: [{}, { bearer: [] }] # public; a token, if sent, is checked
       parameters: [{ $ref: "#/components/parameters/Id" }]
       responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } }
     delete:
@@ -429,6 +434,7 @@ paths:
     post:
       tags: [rooms]
       summary: Free nights of a room type for a stay
+      security: [{}, { bearer: [] }] # public; a token, if sent, is checked
       requestBody:
         required: true
         content:
@@ -511,6 +517,7 @@ paths:
     get:
       tags: [reviews]
       summary: A hotel's reviews, with reviewers' usernames
+      security: [{}, { bearer: [] }] # public; a token, if sent, is checked
       parameters: [{ name: hotelId, in: query, required: true, schema: { type: integer, minimum: 1 } }]
       responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" } }
   /reviewService/reviews/booking:

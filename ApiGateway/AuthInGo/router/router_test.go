@@ -28,6 +28,14 @@ var publicRoutes = map[string]bool{
 	"GET /openapi.yaml": true, // the API document
 	"POST /signup":      true,
 	"POST /signin":      true,
+	// Guests browse hotels, room types and reviews (gateway.Guest)
+	"GET /hotelService/api/v1/hotels/allhotel":                 true,
+	"GET /hotelService/api/v1/hotels/search":                   true,
+	"GET /hotelService/api/v1/hotels/id/{id}":                  true,
+	"GET /hotelService/api/v1/room-categories/hotel/{hotelId}": true,
+	"GET /hotelService/api/v1/room-categories/{id}":            true,
+	"POST /hotelService/api/v1/rooms/available":                true,
+	"GET /reviewService/reviews/hotel":                         true,
 }
 
 // adminOnly routes must return 403 to a signed-in user without the admin role.
@@ -99,7 +107,7 @@ func newTestRouterWithCORS(t *testing.T, origins []string, perMinute int) (*chi.
 		t.Fatal(err)
 	}
 	mux := SetUpRouter(middlewares.NewCORS(origins), limits.Middleware, http.HandlerFunc(controllers.HealthHandler), auth, "", gateway.DefaultServices(gateway.Upstreams{Hotel: gateway.DefaultHotelURL, Booking: gateway.DefaultBookingURL, Review: gateway.DefaultReviewURL}),
-		NewUserRouter(*controllers.NewUserController(nil), auth),
+		NewUserRouter(*controllers.NewUserController(nil), auth, ""),
 		NewRoleRouter(*controllers.NewRoleController(nil), auth),
 		NewPermissionRouter(*controllers.NewPermissionController(nil), auth),
 		NewRolePermissionRouter(*controllers.NewRolePermissionController(nil), auth),

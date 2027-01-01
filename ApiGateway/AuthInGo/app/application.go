@@ -115,7 +115,7 @@ func (app *Application) Run() (err error) {
 	rpc := controllers.NewRolePermissionController(rps)
 	urc := controllers.NewUserRoleController(urs)
 
-	uRouter := router.NewUserRouter(*uc, auth)
+	uRouter := router.NewUserRouter(*uc, auth, internalToken)
 	rRouter := router.NewRoleRouter(*rc, auth)
 	pRouter := router.NewPermissionRouter(*pc, auth)
 	rpRouter := router.NewRolePermissionRouter(*rpc, auth)

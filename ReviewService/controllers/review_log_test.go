@@ -12,36 +12,22 @@ import (
 	"testing"
 )
 
-// hotelReviewsStub answers GetReviewsByHotelId and records the header it got.
+// hotelReviewsStub answers GetReviewsByHotelId.
 type hotelReviewsStub struct {
 	services.ReviewService
-	gotAuth string
 }
 
-func (s *hotelReviewsStub) GetReviewsByHotelId(_ context.Context, _ string, authHeader string) ([]*models.ReviewWithUser, error) {
-	s.gotAuth = authHeader
+func (s *hotelReviewsStub) GetReviewsByHotelId(context.Context, string) ([]*models.ReviewWithUser, error) {
 	return []*models.ReviewWithUser{}, nil
 }
 
-func TestGetReviewsByHotelIdForwardsButDoesNotLogTheToken(t *testing.T) {
-	const token = "Bearer secret-jwt-value"
-	stub := &hotelReviewsStub{}
-	rc := NewReviewController(stub)
-
-	req := httptest.NewRequest(http.MethodGet, "/reviews/hotel?hotelId=1", nil)
-	req.Header.Set("Authorization", token)
+// Reviews are public: a guest with no token gets them.
+func TestGuestsCanReadAHotelsReviews(t *testing.T) {
+	rc := NewReviewController(&hotelReviewsStub{})
 	rec := httptest.NewRecorder()
-
-	out := captureStdout(t, func() { rc.GetReviewsByHotelId(rec, req) })
-
+	rc.GetReviewsByHotelId(rec, httptest.NewRequest(http.MethodGet, "/reviews/hotel?hotelId=1", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
-	}
-	if stub.gotAuth != token {
-		t.Errorf("forwarded %q, want %q", stub.gotAuth, token)
-	}
-	if strings.Contains(out, "secret-jwt-value") {
-		t.Errorf("the token reached stdout: %q", out)
 	}
 }
 

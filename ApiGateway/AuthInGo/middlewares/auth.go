@@ -63,6 +63,20 @@ func (a *Authenticator) Authenticate(next http.Handler) http.Handler {
 	})
 }
 
+// AuthenticateIfPresent lets a request with no Authorization header through
+// as a guest, and checks a sent token exactly like Authenticate: a bad or
+// expired token is a 401, never a silent downgrade to guest.
+func (a *Authenticator) AuthenticateIfPresent(next http.Handler) http.Handler {
+	authenticated := a.Authenticate(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		authenticated.ServeHTTP(w, r)
+	})
+}
+
 // roleCheck runs one role query for the authenticated user and lets the
 // request through only if it returns true. Both role middlewares share it.
 func (a *Authenticator) roleCheck(check func(userID int64) (bool, error)) func(http.Handler) http.Handler {
