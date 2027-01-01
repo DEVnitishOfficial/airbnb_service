@@ -18,6 +18,7 @@ import { getRedisConnObject } from "./config/redis.config";
 import { esClient } from "./lib/elasticsearch.client";
 import { describeError, onStopSignal, shutdown } from "./utils/shutdown";
 import { healthRouter } from "./utils/health";
+import { rebuildHotelIndexFromMySQL } from "./search/rebuildFromMySQL";
 
 // Refuse to start without the internal token rather than run unprotected
 const internalToken = assertInternalToken(serverConfig.INTERNAL_SERVICE_TOKEN);
@@ -98,6 +99,16 @@ async function main() {
   });
   started.roomGenerationWorker = setupRoomGenerationWorker();
   if (useElasticsearch) {
+    // Rebuild the index from MySQL before applying queued changes. Nothing was
+    // indexed while SEARCH_ENGINE=mysql, and a mapping change needs a new index,
+    // so the index is never trusted across a restart. Searches keep using the
+    // old index until the alias swaps. Queued jobs re-read MySQL, so replaying
+    // them afterwards is safe.
+    const { index, indexed } = await rebuildHotelIndexFromMySQL();
+    logger.info(`Search index rebuilt: ${indexed} hotels in ${index}`);
+    if (stopping) {
+      return;
+    }
     started.hotelIndexingWorker = setupHotelIndexingWorker();
   }
   await startRoomSchedulerCronJob();

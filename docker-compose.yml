@@ -83,7 +83,10 @@ services:
       retries: 20
     networks: [backend]
 
+  # Only in the "elasticsearch" profile: with SEARCH_ENGINE=mysql it is not
+  # needed, and leaving the profile out keeps it from starting at all.
   elasticsearch:
+    profiles: [elasticsearch]
     image: docker.elastic.co/elasticsearch/elasticsearch:8.19.0@sha256:e1e66bfabae0fd03a0a36651a9bb198e7f061e0c99f457a6203b116e053e9cdb
     restart: unless-stopped
     environment:
@@ -200,7 +203,9 @@ services:
     depends_on:
       hotel-migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-      elasticsearch: { condition: service_healthy }
+      # Waited for only when its profile is on (required: false); HotelService
+      # checks Elasticsearch in its own readiness probe when it serves search
+      elasticsearch: { condition: service_healthy, required: false }
 
   booking-service:
     <<: *node-service
