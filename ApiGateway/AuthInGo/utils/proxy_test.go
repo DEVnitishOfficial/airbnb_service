@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // proxyThrough sends req through ProxyToService and returns the headers the
@@ -124,5 +125,36 @@ func TestAnUnreachableServiceAnswers502WithoutDetails(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "127.0.0.1") {
 		t.Fatalf("502 leaks the upstream address: %s", rec.Body.String())
+	}
+}
+
+func TestASlowServiceAnswers504BeforeTheServerTimeout(t *testing.T) {
+	old := upstreamTimeout
+	upstreamTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { upstreamTimeout = old })
+
+	release := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(func() { close(release); slow.Close() })
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/bookingService/api/v1/booking", nil)
+	start := time.Now()
+	logging.Correlation(ProxyToService(slow.URL, "/bookingService", "")).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusGatewayTimeout {
+		t.Fatalf("status %d, want 504", rec.Code)
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("took %v, the deadline did not apply", took)
+	}
+	var body ErrorResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Success || body.Error.Code != "UNAVAILABLE" || body.Error.Details != "" {
+		t.Fatalf("body %q", rec.Body.String())
 	}
 }

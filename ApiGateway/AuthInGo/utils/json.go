@@ -69,7 +69,7 @@ func ErrorCode(status int) string {
 		return "CONFLICT"
 	case http.StatusTooManyRequests:
 		return "RATE_LIMITED"
-	case http.StatusServiceUnavailable:
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
 		return "UNAVAILABLE"
 	}
 	if status >= 500 {

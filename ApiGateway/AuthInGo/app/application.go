@@ -12,6 +12,7 @@ import (
 	service "AuthInGo/services"
 	"AuthInGo/servicetoken"
 	"AuthInGo/token"
+	"AuthInGo/utils"
 	"context"
 	"errors"
 	"fmt"
@@ -123,10 +124,12 @@ func (app *Application) Run() (err error) {
 	//returning reference of the created server
 	server := &http.Server{
 		// below is the configuration of the server
-		Addr:         app.Config.Addr,
-		Handler:      router.SetUpRouter(cors, limits.Middleware, controllers.ReadyHandler(db), auth, internalToken, gateway.DefaultServices(upstreams), uRouter, rRouter, pRouter, rpRouter, urRouter),
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 10 * time.Second,
+		Addr:        app.Config.Addr,
+		Handler:     router.SetUpRouter(cors, limits.Middleware, controllers.ReadyHandler(db), auth, internalToken, gateway.DefaultServices(upstreams), uRouter, rRouter, pRouter, rpRouter, urRouter),
+		ReadTimeout: 10 * time.Second,
+		// Proxied calls give up after utils.UpstreamTimeout, so a slow
+		// service gets a 504 before this closes the connection.
+		WriteTimeout: utils.UpstreamTimeout + 2*time.Second,
 	}
 	// SIGTERM is what docker stop and orchestrators send; SIGINT is Ctrl+C
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
