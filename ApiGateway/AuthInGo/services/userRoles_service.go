@@ -8,9 +8,9 @@ import (
 
 type UserRolesService interface {
 	// return the list of roles for a user
-	GetUserRoleService(userId int64) ([]*models.Role, error)
+	GetUserRoleService(userId int64) ([]*models.UserRole, error)
 	GetAllUserAndTheirRolesService() ([]*models.UserRole, error)
-	AssignRoleToUserService(userId int64, roleId int64) ([]*models.Role, error)
+	AssignRoleToUserService(userId int64, roleId int64) ([]*models.UserRole, error)
 	RemoveRoleFromUserService(userId int64, roleId int64) error
 	HasRoleService(userId int64, roleName string) (bool, error)
 	HasAllRolesService(userId int64, roleNames []string) (bool, error)
@@ -27,7 +27,7 @@ func NewUserRolesService(_userRolesService db.UserRoleRepository) UserRolesServi
 	}
 }
 
-func (ur *UserRolesServiceImpl) GetUserRoleService(userId int64) ([]*models.Role, error) {
+func (ur *UserRolesServiceImpl) GetUserRoleService(userId int64) ([]*models.UserRole, error) {
 	slog.Debug("Fetching user roles from service layer")
 	userRole, err := ur.userRolesService.GetUserRoles(userId)
 	if err != nil {
@@ -47,7 +47,7 @@ func (ur *UserRolesServiceImpl) GetAllUserAndTheirRolesService() ([]*models.User
 	return userRoles, nil
 }
 
-func (ur *UserRolesServiceImpl) AssignRoleToUserService(userId int64, roleId int64) ([]*models.Role, error) {
+func (ur *UserRolesServiceImpl) AssignRoleToUserService(userId int64, roleId int64) ([]*models.UserRole, error) {
 	slog.Debug("Assigning role to user from service layer")
 	err := ur.userRolesService.AssignRoleToUser(userId, roleId)
 	if err != nil {

@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-
-	"github.com/go-sql-driver/mysql"
 )
 
 // ErrEmailTaken means another account already uses the email (users.email is
@@ -189,8 +187,7 @@ func (u *UserRepositoryImpl) Create(username string, email string, hashedPasswor
 	}()
 
 	result, err := tx.Exec("INSERT INTO users (username, email, password) VALUES (?, ?, ?)", username, email, hashedPassword)
-	var mysqlErr *mysql.MySQLError
-	if errors.As(err, &mysqlErr) && mysqlErr.Number == mysqlDuplicateEntry {
+	if isDuplicateEntry(err) {
 		return nil, ErrEmailTaken
 	}
 	if err != nil {

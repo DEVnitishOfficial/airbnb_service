@@ -3,9 +3,23 @@ package db
 import (
 	"AuthInGo/models"
 	"database/sql"
-	"fmt"
+	"errors"
 	"log/slog"
+
+	"github.com/go-sql-driver/mysql"
 )
+
+// ErrRoleNameTaken means another role already has the name (roles.name is
+// unique).
+var ErrRoleNameTaken = errors.New("a role with this name already exists")
+
+// ErrRoleNotFound means no role has the id.
+var ErrRoleNotFound = errors.New("role not found")
+
+func isDuplicateEntry(err error) bool {
+	var mysqlErr *mysql.MySQLError
+	return errors.As(err, &mysqlErr) && mysqlErr.Number == mysqlDuplicateEntry
+}
 
 // 1. Interface (The Contract)
 //
@@ -59,32 +73,32 @@ func NewRoleRepository(_db *sql.DB) RoleRepository {
 //		return null;
 //	}
 func (r *RoleRepositoryImpl) GetById(id int64) (*models.Role, error) {
-	query := "SELECT id, name, description, created_at, updated_at FROM roles WHERE id = ?"
+	query := "SELECT id, name, COALESCE(description, ''), created_at, updated_at FROM roles WHERE id = ?"
 
 	row := r.db.QueryRow(query, id)
 
 	role := &models.Role{}
 
 	err := row.Scan(&role.RoleId, &role.RoleName, &role.Description, &role.CreatedAt, &role.UpdatedAt)
-
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil // the caller answers 404
+	}
 	if err != nil {
-		if err == sql.ErrNoRows {
-			slog.Debug("No role found with the given id")
-			return nil, err
-		} else {
-			slog.Error("Got error while fetching role", "err", err)
-			return nil, err
-		}
+		slog.Error("Got error while fetching role", "err", err)
+		return nil, err
 	}
 	slog.Debug("Role fetched successfully", "value", role)
 	return role, nil
 }
 
 func (r *RoleRepositoryImpl) GetRoleByName(name string) (*models.Role, error) {
-	query := "SELECT id, name, description, created_at, updated_at FROM roles WHERE name = ?"
+	query := "SELECT id, name, COALESCE(description, ''), created_at, updated_at FROM roles WHERE name = ?"
 	row := r.db.QueryRow(query, name)
 	role := &models.Role{}
 	err := row.Scan(&role.RoleId, &role.RoleName, &role.Description, &role.CreatedAt, &role.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil // the caller answers 404
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +106,7 @@ func (r *RoleRepositoryImpl) GetRoleByName(name string) (*models.Role, error) {
 }
 
 func (r *RoleRepositoryImpl) GetAllRoles() ([]*models.Role, error) {
-	query := "SELECT id, name, description, created_at, updated_at FROM roles"
+	query := "SELECT id, name, COALESCE(description, ''), created_at, updated_at FROM roles"
 	rows, err := r.db.Query(query)
 	if err != nil {
 		return nil, err
@@ -109,9 +123,14 @@ func (r *RoleRepositoryImpl) GetAllRoles() ([]*models.Role, error) {
 	return roles, nil
 }
 
+// CreateRole adds a role and returns it as stored, with its timestamps.
+// ErrRoleNameTaken means another role already has the name.
 func (r *RoleRepositoryImpl) CreateRole(name string, description string) (*models.Role, error) {
 	query := "INSERT INTO roles (name, description) VALUES (?, ?)"
 	result, err := r.db.Exec(query, name, description)
+	if isDuplicateEntry(err) {
+		return nil, ErrRoleNameTaken
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -119,12 +138,7 @@ func (r *RoleRepositoryImpl) CreateRole(name string, description string) (*model
 	if err != nil {
 		return nil, err
 	}
-	role := &models.Role{
-		RoleId:      lastInsertID,
-		RoleName:    name,
-		Description: description,
-	}
-	return role, nil
+	return r.GetById(lastInsertID)
 }
 
 func (r *RoleRepositoryImpl) DeleteRoleById(id int64) error {
@@ -138,28 +152,30 @@ func (r *RoleRepositoryImpl) DeleteRoleById(id int64) error {
 		return err
 	}
 	if rowsAffected == 0 {
-		return fmt.Errorf("no role deleted")
+		return ErrRoleNotFound
 	}
 	return nil
 }
 
+// UpdateRoleById changes a role and returns it as stored. ErrRoleNotFound
+// means no role has the id, and ErrRoleNameTaken that another role has the
+// name. The row is read back instead of trusting RowsAffected, which MySQL
+// reports as 0 when the values did not change.
 func (r *RoleRepositoryImpl) UpdateRoleById(id int64, name string, description string) (*models.Role, error) {
 	query := "UPDATE roles SET name = ?, description = ? WHERE id = ?"
-	result, err := r.db.Exec(query, name, description, id)
+	_, err := r.db.Exec(query, name, description, id)
+	if isDuplicateEntry(err) {
+		return nil, ErrRoleNameTaken
+	}
 	if err != nil {
 		return nil, err
 	}
-	rowsAffected, err := result.RowsAffected()
+	role, err := r.GetById(id)
 	if err != nil {
 		return nil, err
 	}
-	if rowsAffected == 0 {
-		return nil, fmt.Errorf("no role updated")
-	}
-	role := &models.Role{
-		RoleId:      id,
-		RoleName:    name,
-		Description: description,
+	if role == nil {
+		return nil, ErrRoleNotFound
 	}
 	return role, nil
 }

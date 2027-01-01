@@ -61,17 +61,23 @@ Screens in the design that need API work first:
 | Hotel photos | Upload (a media service with S3 or R2 storage); today only https URLs can be set |
 | Preferences | Save language and currency to the account |
 
-Bugs found while running the Postman collection against the stack (to fix in
-their own PR):
+Bugs found while running the Postman collection against the stack, now fixed:
 
-1. **The gateway drops slow requests without answering.** Its `WriteTimeout` is
-   10 s, and the proxy has no shorter upstream timeout. A request that takes
-   longer gets a closed connection, yet the work still happens: a booking took
-   21 s under load, the client saw a failure, and the booking existed. The proxy
-   should time out first and answer 504.
-2. **Reviews of a hotel with no reviews answer 500.** ReviewService asks the
-   gateway for usernames with an empty id list, and the gateway refuses it (it
-   needs 1 to 100 ids). It should skip the lookup when there are no reviews.
-3. **Creating a role whose name exists answers 500** (MySQL duplicate key). It should answer 409.
-4. **The create-role response is a user-role object** (`userId`, `email`,
-   `roleId`, …) instead of a role (`id`, `roleName`, `description`).
+1. **The gateway dropped slow requests without answering.** Every proxied call
+   now has an 8 s deadline, under the server's write timeout, so a slow service
+   gets a 504 (`UNAVAILABLE`) in the usual envelope instead of a closed
+   connection. The service may still finish the work, so on a 504 from a write
+   the UI must re-read (for example, list the guest's bookings) rather than
+   assume it failed.
+2. **Reviews of a hotel with no reviews answered 500.** ReviewService no longer
+   asks for usernames when there are no reviews, splits large lookups into
+   batches of 100 (the gateway's limit), and answers `[]` rather than `null`.
+3. **A duplicate role name answered 500.** Create and rename now answer 409. A
+   missing role answers 404 on read, update and delete, and an update with
+   unchanged values no longer fails.
+4. **The create-role response was a user-role object.** Create answers 201 with
+   the stored role: `roleId`, `roleName`, `description`, `createdAt`,
+   `updatedAt`.
+
+Still open: create-booking has no client-sent idempotency key, so after a 504
+the client can't safely retry the same request; it has to look the booking up.

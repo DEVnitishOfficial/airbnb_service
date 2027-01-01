@@ -4,6 +4,7 @@ import (
 	"AuthInGo/dto"
 	services "AuthInGo/services"
 	"AuthInGo/utils"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -84,11 +85,15 @@ func (rc *RoleController) CreateRoleController(w http.ResponseWriter, r *http.Re
 	slog.Debug("CreateRole is called in the controller layer")
 	payload := r.Context().Value("payload").(dto.CreateRoleRequestDto)
 	role, err := rc.roleService.CreateRoleService(payload.RoleName, payload.Description)
+	if errors.Is(err, services.ErrRoleNameTaken) {
+		utils.WriteJSONErrorResponse(w, http.StatusConflict, "Failed to create role", err)
+		return
+	}
 	if err != nil {
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to create role", err)
 		return
 	}
-	utils.WriteJSONSuccessResponse(w, http.StatusOK, "Role created successfully", role)
+	utils.WriteJSONSuccessResponse(w, http.StatusCreated, "Role created successfully", role)
 	slog.Debug("Role created successfully", "value", role)
 }
 
@@ -101,6 +106,10 @@ func (rc *RoleController) DeleteRoleByIdController(w http.ResponseWriter, r *htt
 		return
 	}
 	err = rc.roleService.DeleteRoleByIdService(roleIdInt)
+	if errors.Is(err, services.ErrRoleNotFound) {
+		utils.WriteJSONErrorResponse(w, http.StatusNotFound, "Role not found", err)
+		return
+	}
 	if err != nil {
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to delete role", err)
 		return
@@ -119,6 +128,14 @@ func (rc *RoleController) UpdateRoleByIdController(w http.ResponseWriter, r *htt
 	}
 	payload := r.Context().Value("payload").(dto.UpdateRoleRequestDto)
 	role, err := rc.roleService.UpdateRoleByIdService(roleIdInt, payload.RoleName, payload.Description)
+	if errors.Is(err, services.ErrRoleNotFound) {
+		utils.WriteJSONErrorResponse(w, http.StatusNotFound, "Role not found", err)
+		return
+	}
+	if errors.Is(err, services.ErrRoleNameTaken) {
+		utils.WriteJSONErrorResponse(w, http.StatusConflict, "Failed to update role", err)
+		return
+	}
 	if err != nil {
 		utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Failed to update role", err)
 		return

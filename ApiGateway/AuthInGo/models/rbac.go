@@ -1,9 +1,7 @@
 package models
 
+// Role is a row of the roles table.
 type Role struct {
-	UserId      int64  `json:"userId"`
-	UserName    string `json:"userName"`
-	Email       string `json:"email"`
 	RoleId      int64  `json:"roleId"`
 	RoleName    string `json:"roleName"`
 	Description string `json:"description"`
@@ -29,6 +27,7 @@ type RolePermission struct {
 	UpdatedAt    string `json:"updatedAt"`
 }
 
+// UserRole is a role a user holds, with the user's name and email.
 type UserRole struct {
 	UserId      int64  `json:"userId"`
 	UserName    string `json:"userName"`
@@ -36,6 +35,4 @@ type UserRole struct {
 	RoleId      int64  `json:"roleId"`
 	RoleName    string `json:"roleName"`
 	Description string `json:"description"`
-	CreatedAt   string `json:"createdAt"`
-	UpdatedAt   string `json:"updatedAt"`
 }
