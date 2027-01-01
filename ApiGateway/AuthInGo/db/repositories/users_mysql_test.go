@@ -125,13 +125,21 @@ func TestCreateRollsBackWhenTheRoleCannotBeAssigned(t *testing.T) {
 
 func TestPromoteToAdmin(t *testing.T) {
 	db := openSignupDB(t)
-	if _, err := db.Exec("INSERT INTO roles (name) VALUES ('user'), ('admin')"); err != nil {
+	if _, err := db.Exec("INSERT INTO roles (name) VALUES ('user')"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := NewUserRepository(db).Create("ann", "ann@example.com", "hash"); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
+
+	// Without an admin role, the command must fail, not say "already an admin".
+	if _, err := PromoteToAdmin(ctx, db, "ann@example.com"); !errors.Is(err, ErrNoAdminRole) {
+		t.Fatalf("missing admin role: got %v, want ErrNoAdminRole", err)
+	}
+	if _, err := db.Exec("INSERT INTO roles (name) VALUES ('admin')"); err != nil {
+		t.Fatal(err)
+	}
 
 	if _, err := PromoteToAdmin(ctx, db, "nobody@example.com"); !errors.Is(err, ErrUserNotFound) {
 		t.Fatalf("unknown email: got %v, want ErrUserNotFound", err)

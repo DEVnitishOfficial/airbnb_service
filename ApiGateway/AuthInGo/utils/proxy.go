@@ -29,14 +29,8 @@ func ProxyToService(targetBaseUrl string, pathPrefix string, internalToken strin
 	proxy.Director = func(r *http.Request) {
 		originalDirector(r)
 
-		originalPath := r.URL.Path
-		slog.Debug("Original Path", "value", originalPath)
-
-		strippedPath := strings.TrimPrefix(originalPath, pathPrefix)
-		slog.Debug("Stripped Path", "value", strippedPath)
-
 		r.URL.Host = target.Host
-		r.URL.Path = target.Path + strippedPath // here target.Path is usually empty unless targetBaseUrl has some path
+		r.URL.Path = target.Path + strings.TrimPrefix(r.URL.Path, pathPrefix) // here target.Path is usually empty unless targetBaseUrl has some path
 
 		r.Host = target.Host
 
@@ -61,6 +55,13 @@ func ProxyToService(targetBaseUrl string, pathPrefix string, internalToken strin
 			r.Header.Set(servicetoken.Header, internalToken)
 		}
 
+	}
+
+	// A service that can't be reached answers 502 in the usual envelope. The
+	// cause goes to the request's access log line, with its correlation id,
+	// and never to the client.
+	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+		_ = WriteJSONErrorResponse(w, http.StatusBadGateway, "service unavailable", err)
 	}
 
 	return proxy.ServeHTTP

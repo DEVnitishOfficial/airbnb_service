@@ -68,3 +68,24 @@ func TestSendWelcomeDoesNotWaitForNotificationService(t *testing.T) {
 		t.Fatal("the welcome mail was never sent")
 	}
 }
+
+func TestSendNeverFollowsARedirect(t *testing.T) {
+	var leaked bool
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leaked = r.Header.Get("X-Internal-Token") != ""
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer elsewhere.Close()
+	redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+"/api/v1/emails", http.StatusTemporaryRedirect)
+	}))
+	defer redirecting.Close()
+
+	err := NewClient(redirecting.URL, "secret").Send(context.Background(), Mail{To: "a@example.com", TemplateID: "welcome"})
+	if err == nil {
+		t.Fatal("a redirect counted as a queued mail")
+	}
+	if leaked {
+		t.Fatal("the internal token followed the redirect")
+	}
+}

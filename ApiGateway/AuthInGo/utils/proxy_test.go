@@ -4,8 +4,10 @@ import (
 	"AuthInGo/logging"
 	"AuthInGo/requestctx"
 	"AuthInGo/servicetoken"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -102,5 +104,25 @@ func TestCorrelationIDReachesTheService(t *testing.T) {
 
 	if v := got.Get(logging.CorrelationHeader); v != "trace-0001" {
 		t.Fatalf("backend %s = %q, want trace-0001", logging.CorrelationHeader, v)
+	}
+}
+
+func TestAnUnreachableServiceAnswers502WithoutDetails(t *testing.T) {
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close() // nothing listens at its address any more
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/hotelService/api/v1/hotels", nil)
+	logging.Correlation(ProxyToService(down.URL, "/hotelService", "")).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status %d, want 502", rec.Code)
+	}
+	var body ErrorResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Success || body.Error.Details != "" {
+		t.Fatalf("body %q", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "127.0.0.1") {
+		t.Fatalf("502 leaks the upstream address: %s", rec.Body.String())
 	}
 }

@@ -147,11 +147,15 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                ids: { type: array, items: { type: integer } }
+              description: A bare JSON array of user ids, not an object.
+              type: array
+              minItems: 1
+              maxItems: 100
+              items: { type: integer, format: int64 }
+            example: [1, 2]
       responses:
         "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/Error" }
 
   /role/create:
     post:

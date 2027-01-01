@@ -6,7 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"time"
 )
@@ -33,7 +33,12 @@ type Client struct {
 // NewClient talks to NotificationService at baseURL (scheme://host[:port]),
 // sending the internal token it requires.
 func NewClient(baseURL, internalToken string) *Client {
-	return &Client{baseURL: baseURL, internalToken: internalToken, http: &http.Client{Timeout: sendTimeout}}
+	return &Client{baseURL: baseURL, internalToken: internalToken, http: &http.Client{
+		Timeout: sendTimeout,
+		// Never follow a redirect: Go would send X-Internal-Token (and the
+		// mail) on to wherever it points. A redirect fails the send instead.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
 }
 
 // Send queues one mail; NotificationService sends it, with retries, afterwards.
@@ -52,7 +57,11 @@ func (c *Client) Send(ctx context.Context, m Mail) error {
 	if err != nil {
 		return fmt.Errorf("queue mail: %w", err)
 	}
-	defer func() { _ = res.Body.Close() }()
+	defer func() {
+		if err := res.Body.Close(); err != nil {
+			slog.Debug("closing the notification response failed", "err", err)
+		}
+	}()
 	if res.StatusCode != http.StatusAccepted {
 		return fmt.Errorf("queue mail: NotificationService answered %d", res.StatusCode)
 	}
@@ -73,7 +82,7 @@ func (c *Client) SendWelcome(email, name string) {
 			Params:     map[string]any{"name": name},
 		})
 		if err != nil {
-			log.Printf("welcome mail not queued: %v", err)
+			slog.Error("welcome mail not queued", "err", err)
 		}
 	}()
 }
