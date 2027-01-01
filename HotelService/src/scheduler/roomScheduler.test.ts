@@ -6,7 +6,8 @@ const task = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
 vi.mock("node-cron", () => ({ default: { schedule: vi.fn(() => task) } }));
 vi.mock("../config", () => ({ serverConfig: { ROOM_CRON: "* * * * *" } }));
 vi.mock("../config/logger.config", () => ({
-  default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+  default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), log: vi.fn() },
+  errorField: (e: unknown) => ({ error: String(e) }),
 }));
 vi.mock("../repositories/room.repository", () => ({
   default: vi.fn(function RoomRepository() {

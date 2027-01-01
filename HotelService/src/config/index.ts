@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import cron from "node-cron";
 
 type ServerConfig = {
   PORT: number;
@@ -20,6 +21,18 @@ export function parseSearchEngine(value: string | undefined): SearchEngine {
   return engine;
 }
 
+/** When room availability is extended: daily at 02:00 UTC unless ROOM_CRON says otherwise. */
+export const DEFAULT_ROOM_CRON = "0 2 * * *";
+
+/** Reads ROOM_CRON; an invalid expression stops the service at startup instead of never running. */
+export function parseRoomCron(value: string | undefined): string {
+  const expression = (value ?? "").trim() || DEFAULT_ROOM_CRON;
+  if (!cron.validate(expression)) {
+    throw new Error(`ROOM_CRON is not a valid cron expression: ${JSON.stringify(value)}`);
+  }
+  return expression;
+}
+
 type DBconfig = {
   DB_USER: string;
   DB_PASSWORD: string;
@@ -33,14 +46,11 @@ function loadEnv() {
 
 loadEnv();
 
-console.log("see my env>>>>", process.env.PORT);
-
 export const serverConfig: ServerConfig = {
   PORT: Number(process.env.PORT) || 3001,
   REDIS_HOST: process.env.REDIS_HOST || "localhost",
   REDIS_PORT: Number(process.env.REDIS_PORT) || 6379,
-  //  ROOM_CRON: process.env.ROOM_CRON || '0 2 * * *', // Run the job every day at 2:00 AM.
-  ROOM_CRON: process.env.ROOM_CRON || "* * * * *", // Run the job every minute.
+  ROOM_CRON: parseRoomCron(process.env.ROOM_CRON),
   // Shared with the gateway and the other services; checked at startup in server.ts
   INTERNAL_SERVICE_TOKEN: process.env.INTERNAL_SERVICE_TOKEN ?? "",
   // elasticsearch (default): fuzzy, relevance-ranked search; needs Elasticsearch.

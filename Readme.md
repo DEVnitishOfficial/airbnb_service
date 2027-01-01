@@ -173,7 +173,7 @@ Each service has a fixed default port, so they can all run on one machine. Every
 
 | Service | Default port | Calls | Set with |
 |---|---|---|---|
-| API Gateway (auth) | 3000 | Hotel, Booking, Review | `HOTEL_SERVICE_URL`, `BOOKING_SERVICE_URL`, `REVIEW_SERVICE_URL` |
+| API Gateway (auth) | 3000 | Hotel, Booking, Review, Notification (welcome mails) | `HOTEL_SERVICE_URL`, `BOOKING_SERVICE_URL`, `REVIEW_SERVICE_URL`, `NOTIFICATION_SERVICE_URL` |
 | Hotel Service | 3001 | (none) | |
 | Notification Service | 3003 | (none) | |
 | Booking Service | 3005 | Hotel | `HOTEL_SERVICE_URL` |
@@ -193,7 +193,25 @@ This starts MySQL, Redis, Elasticsearch, every service, and a one-shot migration
 * **Images:** multi-stage builds. The TypeScript services run compiled JavaScript (`node dist/server.js`) with production dependencies only; the Go services are static binaries on a distroless base. Every container runs as a non-root user.
 * **Databases:** one MySQL database and user per service, created on first start (`docker/mysql`). Services connect over TLS (`DB_TLS=skip-verify`), which MySQL 8.4's default sign-in requires.
 * **Memory:** about 2.5 GB for Docker. On a smaller machine, set `ES_HEAP=256m` in `.env`.
+* **First admin:** sign up through the gateway, then run `docker compose exec gateway /gateway promote-admin you@example.com`. Running it again changes nothing. No account is an admin by default.
 * **Reset everything:** `docker compose down -v` deletes the containers and the data volumes.
+
+## **10. API docs, logs and background work**
+
+* **API docs:** the gateway serves its OpenAPI 3 document at `GET /openapi.yaml` (source: `ApiGateway/AuthInGo/apidocs/openapi.yaml`). Open it in Swagger UI or Redoc, or generate a typed client from it. A gateway test fails if a route is missing from the document, or if the document lists a route the gateway does not serve.
+* **Logs:** every service writes one JSON object per line to stdout. `LOG_LEVEL` sets the level (`debug`, `info` by default, `warn`, `error`). The Node services also write rotated files under `logs/` when `LOG_TO_FILE=true`.
+* **Correlation id:** the gateway keeps a well-formed `X-Correlation-ID` from the caller, or makes one. It returns the id in the response and forwards it to the service it calls. The services pass it on to each other (Booking → Hotel, Review → Hotel and Gateway) and put it on every log line about the request. Search the logs for one id to follow a request through every service. Browsers can read the header, so the frontend can show it next to an error.
+* **Emails:** NotificationService sends every mail through one queue, with retries.
+  * **Welcome:** queued by the gateway after a signup, through NotificationService's internal `POST /api/v1/emails`.
+  * **Booking received, confirmed and expired:** queued by BookingService.
+  * **Review reminder:** sent once per confirmed stay after checkout, by BookingService's cron.
+* **Background work runs inside each API process.** No separate worker process is needed for one instance per service, which is how Compose runs them:
+  * **HotelService:** the room-generation worker, the search-indexing worker (in Elasticsearch mode) and the room scheduler (`ROOM_CRON`, daily at 02:00 UTC by default).
+  * **BookingService:** the cleanup cron, every minute. It expires unconfirmed bookings, frees their rooms and sends review reminders. A Redis lock lets one instance run each tick.
+  * **NotificationService:** the email worker.
+  * **ReviewService:** the rating batch, under a MySQL lock.
+
+  Queued jobs retry with exponential backoff. To scale a service out, run extra API instances: the locks keep the crons from doubling up, and the queue workers share the jobs.
 
 ---
 
