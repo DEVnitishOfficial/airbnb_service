@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Staywise design: components</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/tokens.css" />
+  <link rel="stylesheet" href="assets/ui.css" />
+  <link rel="stylesheet" href="assets/board.css" />
+  <script src="assets/board.js" defer></script>
+  <script src="assets/icons.js" defer></script>
+  <style>
+    .state-grid { display: grid; grid-template-columns: 140px repeat(6, auto); gap: 16px 24px; align-items: center; justify-content: start; }
+    .state-grid > .t-caption { font-weight: 600; color: var(--neutral-600); }
+    .cal { width: 300px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 40px); gap: 2px 0; font-size: 14px; text-align: center; }
+    .cal-grid span { height: 40px; display: grid; place-items: center; border-radius: 50%; }
+    .cal-grid .dow { height: 28px; font-size: 12px; color: var(--text-muted); font-weight: 600; }
+    .cal-grid .off { color: var(--neutral-300); text-decoration: line-through; }
+    .cal-grid .in-range { background: var(--brand-50); border-radius: 0; }
+    .cal-grid .edge { background: var(--neutral-900); color: white; font-weight: 600; }
+    .cal-grid .edge.start { border-radius: 50% 0 0 50%; box-shadow: inset 0 0 0 0 transparent; }
+    .stepper-btn { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border-input); display: grid; place-items: center; background: white; }
+    .stepper-btn.is-disabled { color: var(--neutral-300); border-color: var(--neutral-200); }
+  </style>
+</head>
+<body class="board">
+  <main class="board-main">
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Components · Actions</span>
+        <h2>Button</h2>
+        <p>One primary button per view. Heights: sm 36, md 44 (default, the minimum touch target), lg 52. The label names the action. A busy button keeps its width, shows a spinner and blocks double submits (this matters for booking).</p>
+      </header>
+      <div class="panel">
+        <div class="state-grid">
+          <span></span><span class="t-caption">Default</span><span class="t-caption">Hover</span><span class="t-caption">Pressed</span><span class="t-caption">Focus</span><span class="t-caption">Loading</span><span class="t-caption">Disabled</span>
+          <span class="t-caption">Primary</span>
+          <button class="btn btn-primary">Reserve</button><button class="btn btn-primary is-hover">Reserve</button><button class="btn btn-primary is-pressed">Reserve</button><button class="btn btn-primary is-focus">Reserve</button><button class="btn btn-primary" aria-busy="true"><span class="spinner"></span>Reserving</button><button class="btn btn-primary" disabled>Reserve</button>
+          <span class="t-caption">Secondary</span>
+          <button class="btn btn-secondary">Show all photos</button><button class="btn btn-secondary is-hover">Show all photos</button><button class="btn btn-secondary">Show all photos</button><button class="btn btn-secondary is-focus">Show all photos</button><button class="btn btn-secondary"><span class="spinner"></span>Loading</button><button class="btn btn-secondary" disabled>Show all photos</button>
+          <span class="t-caption">Ghost</span>
+          <button class="btn btn-ghost">Cancel</button><button class="btn btn-ghost is-hover">Cancel</button><button class="btn btn-ghost">Cancel</button><button class="btn btn-ghost is-focus">Cancel</button><span></span><button class="btn btn-ghost" disabled>Cancel</button>
+          <span class="t-caption">Danger</span>
+          <button class="btn btn-danger">Delete hotel</button><span></span><span></span><button class="btn btn-danger is-focus">Delete hotel</button><button class="btn btn-danger"><span class="spinner"></span>Deleting</button><button class="btn btn-danger" disabled>Delete hotel</button>
+        </div>
+        <hr class="divider" style="margin:24px 0" />
+        <div class="row g-4 wrap">
+          <button class="btn btn-primary btn-sm">Small</button>
+          <button class="btn btn-primary">Medium</button>
+          <button class="btn btn-primary btn-lg">Large · Confirm and pay £1,240</button>
+          <button class="btn btn-secondary"><i data-icon="share"></i>Share</button>
+          <button class="btn btn-secondary btn-icon" aria-label="Save to favourites"><i data-icon="heart"></i></button>
+          <button class="btn btn-link">Show 24 more reviews <i data-icon="chevron-right" class="icon-sm"></i></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Components · Forms</span>
+        <h2>Inputs, selection and validation</h2>
+        <p>Labels sit above fields and never disappear (no placeholder-as-label). Errors appear on blur or submit, not while typing, and say how to fix the problem. Server errors from the API's <span class="t-mono">VALIDATION_FAILED</span> details map to the field they name.</p>
+      </header>
+      <div class="grid g-6" style="grid-template-columns:repeat(3,1fr)">
+        <div class="panel col g-5">
+          <div class="field"><label class="label">Email</label><div class="input"><span class="placeholder">you@example.com</span></div><span class="hint">Default</span></div>
+          <div class="field"><label class="label">Email</label><div class="input is-hover"><span class="placeholder">you@example.com</span></div><span class="hint">Hover</span></div>
+          <div class="field"><label class="label">Email</label><div class="input is-focus">ann@example.co<span style="border-left:1.5px solid var(--text-primary);height:20px;margin-left:-6px"></span></div><span class="hint">Focus</span></div>
+        </div>
+        <div class="panel col g-5">
+          <div class="field"><label class="label">Email</label><div class="input is-error">ann@example</div><span class="error-text"><i data-icon="alert" class="icon-sm"></i>Enter an email like name@example.com</span></div>
+          <div class="field"><label class="label">Password</label><div class="input is-focus">••••••••••<span class="input-trailing"><i data-icon="eye"></i></span></div>
+            <div class="row g-2"><div style="flex:1;height:4px;border-radius:2px;background:var(--success-600)"></div><div style="flex:1;height:4px;border-radius:2px;background:var(--success-600)"></div><div style="flex:1;height:4px;border-radius:2px;background:var(--success-600)"></div><div style="flex:1;height:4px;border-radius:2px;background:var(--neutral-200)"></div></div>
+            <span class="hint">Strong · at least 8 characters</span></div>
+          <div class="field"><label class="label">Country</label><div class="input is-disabled">United Kingdom<span class="input-trailing"><i data-icon="chevron-down"></i></span></div><span class="hint">Disabled</span></div>
+        </div>
+        <div class="panel col g-5">
+          <div class="field"><label class="label">Room type</label><div class="input">Deluxe<span class="input-trailing"><i data-icon="chevron-down"></i></span></div></div>
+          <div class="field"><label class="label">Search</label><div class="input"><i data-icon="search"></i><span class="placeholder">City, hotel or address</span></div></div>
+          <div class="col g-3">
+            <label class="row g-3"><span class="checkbox is-checked"><i data-icon="check" class="icon-sm"></i></span><span class="t-body-sm">Free cancellation</span></label>
+            <label class="row g-3"><span class="checkbox"></span><span class="t-body-sm">Breakfast included</span></label>
+            <label class="row g-3"><span class="radio is-checked"></span><span class="t-body-sm">Pay now</span></label>
+            <label class="row g-3"><span class="radio"></span><span class="t-body-sm">Pay at the property</span></label>
+            <label class="row g-3"><span class="switch is-on"></span><span class="t-body-sm">Email me trip reminders</span></label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Components · Search</span>
+        <h2>Search bar, date range and guests</h2>
+        <p>The search bar is the product's front door. On desktop it's one bar with three segments; tapping a segment opens its panel below. The date range shows nights, blocks past dates, and caps stays at 30 nights (the booking API's limit).</p>
+      </header>
+      <div class="frames">
+        <div class="frame" style="width:980px">
+          <span class="frame-label"><b>SearchBar</b> · destination segment active</span>
+          <div class="searchbar">
+            <div class="searchbar-seg is-active"><span class="searchbar-label">Where</span><span class="searchbar-value" style="color:var(--text-primary)">Dubai, United Arab Emirates</span></div>
+            <div class="searchbar-seg"><span class="searchbar-label">Check in</span><span class="searchbar-value">Fri 12 Sept</span></div>
+            <div class="searchbar-seg"><span class="searchbar-label">Check out</span><span class="searchbar-value">Mon 15 Sept</span></div>
+            <div class="searchbar-seg"><span class="searchbar-label">Guests</span><span class="searchbar-value">2 adults</span></div>
+            <button class="btn btn-primary btn-lg" style="border-radius:var(--radius-lg);margin-left:var(--space-2)"><i data-icon="search"></i>Search</button>
+          </div>
+        </div>
+      </div>
+      <div class="frames">
+        <div class="frame">
+          <span class="frame-label"><b>DateRangePicker</b> · 3 nights selected</span>
+          <div class="card card-elevated card-pad row g-8 start">
+            <div class="cal col g-3">
+              <div class="row between"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Previous month"><i data-icon="chevron-left"></i></button><b>September 2027</b><span style="width:36px"></span></div>
+              <div class="cal-grid">
+                <span class="dow">Mo</span><span class="dow">Tu</span><span class="dow">We</span><span class="dow">Th</span><span class="dow">Fr</span><span class="dow">Sa</span><span class="dow">Su</span>
+                <span class="off">1</span><span class="off">2</span><span class="off">3</span><span class="off">4</span><span>5</span><span>6</span><span>7</span>
+                <span>8</span><span>9</span><span>10</span><span>11</span><span class="edge">12</span><span class="in-range">13</span><span class="in-range">14</span>
+                <span class="edge">15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span>
+                <span>22</span><span>23</span><span>24</span><span>25</span><span>26</span><span>27</span><span>28</span>
+                <span>29</span><span>30</span>
+              </div>
+            </div>
+            <div class="cal col g-3">
+              <div class="row between"><span style="width:36px"></span><b>October 2027</b><button class="btn btn-ghost btn-icon btn-sm" aria-label="Next month"><i data-icon="chevron-right"></i></button></div>
+              <div class="cal-grid">
+                <span class="dow">Mo</span><span class="dow">Tu</span><span class="dow">We</span><span class="dow">Th</span><span class="dow">Fr</span><span class="dow">Sa</span><span class="dow">Su</span>
+                <span></span><span></span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+                <span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span>
+                <span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span>
+                <span>20</span><span>21</span><span>22</span><span>23</span><span>24</span><span>25</span><span>26</span>
+                <span>27</span><span>28</span><span>29</span><span>30</span><span>31</span>
+              </div>
+            </div>
+          </div>
+          <div class="row between" style="padding:0 4px"><span class="t-body-sm"><b>3 nights</b> · Fri 12 – Mon 15 Sept</span><button class="btn btn-link">Clear dates</button></div>
+        </div>
+        <div class="frame">
+          <span class="frame-label"><b>GuestPicker</b></span>
+          <div class="card card-elevated card-pad col g-5" style="width:340px">
+            <div class="row between"><div class="col"><b class="t-body">Adults</b><span class="t-caption">Age 13+</span></div><div class="row g-3"><button class="stepper-btn" aria-label="Fewer adults"><i data-icon="minus" class="icon-sm"></i></button><b class="tabular" style="width:16px;text-align:center">2</b><button class="stepper-btn" aria-label="More adults"><i data-icon="plus" class="icon-sm"></i></button></div></div>
+            <hr class="divider" />
+            <div class="row between"><div class="col"><b class="t-body">Children</b><span class="t-caption">Ages 2–12</span></div><div class="row g-3"><button class="stepper-btn is-disabled" aria-label="Fewer children" disabled><i data-icon="minus" class="icon-sm"></i></button><b class="tabular" style="width:16px;text-align:center">0</b><button class="stepper-btn" aria-label="More children"><i data-icon="plus" class="icon-sm"></i></button></div></div>
+            <hr class="divider" />
+            <div class="row between"><div class="col"><b class="t-body">Infants</b><span class="t-caption">Under 2</span></div><div class="row g-3"><button class="stepper-btn is-disabled" disabled aria-label="Fewer infants"><i data-icon="minus" class="icon-sm"></i></button><b class="tabular" style="width:16px;text-align:center">0</b><button class="stepper-btn" aria-label="More infants"><i data-icon="plus" class="icon-sm"></i></button></div></div>
+            <p class="t-caption">The booking sends the total as totalGuests.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Components · Display</span>
+        <h2>Badges, chips, rating and price</h2>
+      </header>
+      <div class="grid g-6" style="grid-template-columns:repeat(4,1fr)">
+        <div class="panel col g-3"><b class="t-body-sm">Badge</b><div class="row g-2 wrap"><span class="badge badge-neutral">Neutral</span><span class="badge badge-brand">Brand</span><span class="badge badge-success">Success</span><span class="badge badge-warning">Warning</span><span class="badge badge-danger">Danger</span><span class="badge badge-premium"><i data-icon="sparkle" class="icon-sm"></i>Guest favourite</span></div></div>
+        <div class="panel col g-3"><b class="t-body-sm">Filter chip</b><div class="row g-2 wrap"><span class="chip is-selected">Any rating</span><span class="chip">4+ stars</span><span class="chip">4.5+ stars</span><span class="chip"><i data-icon="sliders" class="icon-sm"></i>Filters · 2</span></div></div>
+        <div class="panel col g-3"><b class="t-body-sm">Rating</b>
+          <div class="row g-4"><span class="rating"><i data-icon="star" class="star"></i>4.86 <span class="text-muted" style="font-weight:400">(312)</span></span><span class="rating-score">4.9</span><span class="t-body-sm"><b>Exceptional</b> · 312 reviews</span></div>
+          <p class="t-caption">API ratings are 0–5 with one decimal. Shown to 2 decimals on cards, 1 on summaries. "New" when the count is 0.</p>
+        </div>
+        <div class="panel col g-3"><b class="t-body-sm">Price</b>
+          <div class="price"><span class="price-amount">£310</span><span class="price-unit">night</span></div>
+          <div class="price"><span class="price-strike">£360</span><span class="price-amount">£310</span><span class="price-unit">night</span></div>
+          <span class="t-body-sm"><u>£930 total</u> <span class="text-muted">· 3 nights, incl. taxes</span></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Components · Cards</span>
+        <h2>Hotel card, room card and booking summary</h2>
+        <p>Whole cards are one link (the heart is a separate button). Titles clamp to 2 lines; images are 4:3, lazy-loaded with a blur placeholder.</p>
+      </header>
+      <div class="frames">
+        <div class="frame" style="width:320px">
+          <span class="frame-label"><b>HotelCard</b> · grid</span>
+          <article class="col g-3">
+            <div class="media ph-sea"><span class="media-tag badge badge-premium"><i data-icon="sparkle" class="icon-sm"></i>Guest favourite</span><button class="media-fav" aria-label="Save"><i data-icon="heart"></i></button><span class="media-dots"><i></i><i></i><i></i><i></i><i></i></span></div>
+            <div class="col g-1">
+              <div class="row between"><b class="t-body">Brighton, United Kingdom</b><span class="rating"><i data-icon="star" class="star"></i>4.86</span></div>
+              <span class="t-body-sm text-secondary">The Harbour House · Seafront</span>
+              <span class="t-body-sm text-secondary">12–15 Sept</span>
+              <div class="price" style="margin-top:4px"><span class="price-amount" style="font-size:var(--text-base)">£310</span><span class="price-unit">night</span><span class="price-unit">·</span><span class="t-body-sm" style="text-decoration:underline">£930 total</span></div>
+            </div>
+          </article>
+        </div>
+        <div class="frame" style="width:320px">
+          <span class="frame-label"><b>HotelCard</b> · loading</span>
+          <div class="col g-3"><div class="skeleton" style="aspect-ratio:4/3;border-radius:var(--radius-lg)"></div><div class="skeleton" style="height:18px;width:80%"></div><div class="skeleton" style="height:14px;width:60%"></div><div class="skeleton" style="height:14px;width:40%"></div></div>
+        </div>
+        <div class="frame" style="width:720px">
+          <span class="frame-label"><b>RoomCard</b> · selectable, with availability</span>
+          <div class="card row g-6" style="padding:var(--space-4);border:2px solid var(--brand-600)">
+            <div class="media ph-room" style="width:220px;flex:none"></div>
+            <div class="col g-3 grow">
+              <div class="row between start"><div class="col g-1"><b class="t-title">Deluxe double</b><span class="t-body-sm text-secondary">1 king bed · 32 m² · Sea view</span></div><span class="badge badge-success"><span class="dot"></span>4 left</span></div>
+              <div class="row g-4 t-body-sm text-secondary"><span class="row g-1"><i data-icon="wifi" class="icon-sm"></i>Wi-Fi</span><span class="row g-1"><i data-icon="snow" class="icon-sm"></i>Air conditioning</span><span class="row g-1"><i data-icon="coffee" class="icon-sm"></i>Breakfast</span></div>
+              <span class="t-body-sm" style="color:var(--success-600)"><i data-icon="check" class="icon-sm" style="vertical-align:-3px"></i> Free cancellation until 10 Sept</span>
+              <div class="row between" style="margin-top:auto"><div class="price"><span class="price-amount">£310</span><span class="price-unit">night · £930 total</span></div><button class="btn btn-primary"><i data-icon="check"></i>Selected</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Components · Feedback</span>
+        <h2>Alerts, toasts, hold timer and error reference</h2>
+        <p>Every error the API returns shows its <span class="t-mono">X-Correlation-ID</span> as a short, copyable reference, so support can find the exact request in the logs.</p>
+      </header>
+      <div class="grid g-6" style="grid-template-columns:1fr 1fr">
+        <div class="col g-4">
+          <div class="alert alert-info"><i data-icon="info"></i><div><strong>Prices are in pounds (GBP)</strong>Change currency at the bottom of the page.</div></div>
+          <div class="alert alert-success"><i data-icon="check-circle"></i><div><strong>Booking confirmed</strong>We've emailed your confirmation to ann@example.com.</div></div>
+          <div class="alert alert-warning"><i data-icon="clock"></i><div><strong>Your rooms are held for 09:42</strong>Finish payment before the timer ends, or the rooms go back on sale.</div></div>
+          <div class="alert alert-danger"><i data-icon="alert"></i><div><strong>These rooms were just booked by someone else</strong>Pick other dates or another room type. <span class="t-mono" style="color:inherit;opacity:.8">Ref: 9f2c-4a1e</span></div></div>
+        </div>
+        <div class="col g-4" style="align-items:flex-start">
+          <div class="toast"><i data-icon="check-circle" style="color:#7fd6ad"></i><div class="grow"><b>Saved to favourites</b><div class="muted">The Harbour House</div></div><button class="btn-link" style="color:var(--brand-200);background:none;border:0;font-weight:600">Undo</button></div>
+          <div class="toast"><i data-icon="alert" style="color:#f4a79f"></i><div class="grow"><b>We couldn't reach the server</b><div class="muted">Check your connection. We'll retry automatically.</div></div><button aria-label="Dismiss" style="background:none;border:0;color:var(--neutral-300)"><i data-icon="x"></i></button></div>
+          <div class="card card-pad row g-4" style="width:420px;border-color:var(--warning-600);background:var(--warning-50)">
+            <div style="width:56px;height:56px;border-radius:50%;background:conic-gradient(var(--warning-600) 0 70%, #f2dcb2 70% 100%);display:grid;place-items:center"><div style="width:44px;height:44px;border-radius:50%;background:var(--warning-50);display:grid;place-items:center;font:700 13px var(--font-sans);color:var(--warning-600)" class="tabular">9:42</div></div>
+            <div class="col"><b>HoldTimer</b><span class="t-body-sm text-secondary">Counts down to the booking's expiry from the API. Announced to screen readers at 5 and 1 minute, not every second.</span></div>
+          </div>
+          <div class="card card-pad col g-2" style="width:420px">
+            <b class="t-body-sm">ErrorReference</b>
+            <div class="row g-2"><span class="t-body-sm text-secondary">Reference</span><span class="t-mono" style="background:var(--bg-muted);padding:2px 8px;border-radius:6px">9f2c4a1e-77b0</span><button class="btn btn-ghost btn-sm btn-icon" aria-label="Copy reference"><i data-icon="copy" class="icon-sm"></i></button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Components · Navigation and overlays</span>
+        <h2>Header, tabs, stepper, pagination and modal</h2>
+      </header>
+      <div class="col g-6">
+        <div class="frame"><span class="frame-label"><b>Header</b> · signed out</span>
+          <div class="screen" style="width:1200px"><header class="site-header"><span class="logo"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span><nav class="nav"><button class="btn btn-ghost btn-sm"><i data-icon="globe" class="icon-sm"></i>EN · £</button><button class="btn btn-ghost btn-sm">Sign in</button><button class="btn btn-primary btn-sm">Create account</button></nav></header></div>
+        </div>
+        <div class="frame"><span class="frame-label"><b>Header</b> · signed in, with compact search</span>
+          <div class="screen" style="width:1200px"><header class="site-header"><span class="logo"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span>
+            <div class="row" style="border:1px solid var(--border-default);border-radius:999px;height:48px;padding:0 6px 0 20px;gap:16px;box-shadow:var(--shadow-xs)"><b class="t-body-sm">Dubai</b><span style="width:1px;height:20px;background:var(--border-subtle)"></span><span class="t-body-sm">12–15 Sept</span><span style="width:1px;height:20px;background:var(--border-subtle)"></span><span class="t-body-sm text-secondary">2 guests</span><span style="width:36px;height:36px;border-radius:50%;background:var(--action-primary);color:white;display:grid;place-items:center"><i data-icon="search" class="icon-sm"></i></span></div>
+            <nav class="nav"><button class="btn btn-ghost btn-sm"><i data-icon="globe" class="icon-sm"></i>EN · £</button><button class="btn btn-ghost btn-sm">Trips</button><span class="user-pill"><i data-icon="menu" class="icon-sm"></i><span class="avatar avatar-sm">AK</span></span></nav></header></div>
+        </div>
+        <div class="grid g-6" style="grid-template-columns:1fr 1fr 1fr">
+          <div class="panel col g-6"><b class="t-body-sm">Tabs</b><div class="tabs"><span class="tab is-active">Upcoming · 2</span><span class="tab">Past</span><span class="tab">Cancelled</span></div></div>
+          <div class="panel col g-6"><b class="t-body-sm">Stepper (checkout)</b><div class="stepper"><span class="step is-done"><span class="step-num"><i data-icon="check" class="icon-sm"></i></span>Your stay</span><span class="step-line"></span><span class="step is-current"><span class="step-num">2</span>Payment</span><span class="step-line"></span><span class="step"><span class="step-num">3</span>Done</span></div></div>
+          <div class="panel col g-6"><b class="t-body-sm">Pagination</b><div class="pagination"><span class="page"><i data-icon="chevron-left" class="icon-sm"></i></span><span class="page is-current">1</span><span class="page">2</span><span class="page">3</span><span class="page">…</span><span class="page">9</span><span class="page"><i data-icon="chevron-right" class="icon-sm"></i></span></div><span class="t-caption">Driven by the API's meta: page, limit, total, totalPages.</span></div>
+        </div>
+        <div class="frame"><span class="frame-label"><b>Modal</b> · destructive confirmation (admin)</span>
+          <div class="scrim" style="padding:48px;border-radius:12px;width:700px;display:grid;place-items:center">
+            <div class="modal">
+              <div class="modal-head"><b class="t-h4">Delete The Harbour House?</b><button class="btn btn-ghost btn-icon btn-sm" aria-label="Close"><i data-icon="x"></i></button></div>
+              <div class="modal-body"><p class="text-secondary">Its room types and unsold nights are removed. Existing bookings keep working, and guests can still see them.</p><div class="field"><label class="label">Type the hotel's name to confirm</label><div class="input"><span class="placeholder">The Harbour House</span></div></div></div>
+              <div class="modal-foot"><button class="btn btn-secondary">Keep hotel</button><button class="btn btn-danger" disabled>Delete hotel</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Components · Data</span>
+        <h2>Table (admin)</h2>
+      </header>
+      <div class="card" style="overflow:hidden;max-width:1100px">
+        <table class="table">
+          <tr><th>Hotel</th><th>Location</th><th>Rating</th><th>Room types</th><th>Status</th><th></th></tr>
+          <tr><td><div class="row g-3"><div class="media ph-sea" style="width:48px;aspect-ratio:1;border-radius:8px"></div><div class="col"><b>The Harbour House</b><span class="t-caption">ID 12</span></div></div></td><td>Brighton, UK</td><td><span class="rating"><i data-icon="star" class="star"></i>4.86</span></td><td class="tabular">4</td><td><span class="badge badge-success"><span class="dot"></span>Live</span></td><td style="text-align:right"><button class="btn btn-ghost btn-sm btn-icon" aria-label="Edit"><i data-icon="edit" class="icon-sm"></i></button><button class="btn btn-ghost btn-sm btn-icon" aria-label="Delete"><i data-icon="trash" class="icon-sm"></i></button></td></tr>
+          <tr><td><div class="row g-3"><div class="media ph-desert" style="width:48px;aspect-ratio:1;border-radius:8px"></div><div class="col"><b>Al Qasr Residences</b><span class="t-caption">ID 18</span></div></div></td><td>Dubai, UAE</td><td><span class="text-muted t-body-sm">New</span></td><td class="tabular">0</td><td><span class="badge badge-warning"><span class="dot"></span>No rooms yet</span></td><td style="text-align:right"><button class="btn btn-ghost btn-sm btn-icon" aria-label="Edit"><i data-icon="edit" class="icon-sm"></i></button><button class="btn btn-ghost btn-sm btn-icon" aria-label="Delete"><i data-icon="trash" class="icon-sm"></i></button></td></tr>
+        </table>
+      </div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Components · Page chrome</span>
+        <h2>Footer</h2>
+      </header>
+      <div class="screen" style="width:1200px">
+        <footer class="site-footer">
+          <div class="grid g-8" style="grid-template-columns:1.5fr 1fr 1fr 1fr">
+            <div class="col g-4"><span class="logo" style="color:white"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span><p style="max-width:280px">Hand-picked hotels in 40 countries, booked in minutes.</p></div>
+            <div><h4>Explore</h4><a href="#">Destinations</a><a href="#">Guest favourites</a><a href="#">Gift cards</a></div>
+            <div><h4>Support</h4><a href="#">Help centre</a><a href="#">Cancellation options</a><a href="#">Accessibility</a></div>
+            <div><h4>Company</h4><a href="#">About</a><a href="#">List your property</a><a href="#">Careers</a></div>
+          </div>
+          <hr class="divider" style="background:rgba(255,255,255,0.12);margin:40px 0 24px" />
+          <div class="row between"><span>© 2027 Staywise · <a href="#" style="display:inline">Privacy</a> · <a href="#" style="display:inline">Terms</a> · <a href="#" style="display:inline">Cookies</a></span><div class="row g-4"><span class="row g-2"><i data-icon="globe" class="icon-sm"></i>English (UK)</span><span>£ GBP</span></div></div>
+        </footer>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

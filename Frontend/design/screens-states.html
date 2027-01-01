@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Staywise design: states</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/tokens.css" />
+  <link rel="stylesheet" href="assets/ui.css" />
+  <link rel="stylesheet" href="assets/board.css" />
+  <script src="assets/board.js" defer></script>
+  <script src="assets/icons.js" defer></script>
+  <style>
+    .state { width: 440px; padding: 48px 40px; display: grid; gap: 16px; justify-items: center; text-align: center; }
+    .state-icon { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; }
+  </style>
+</head>
+<body class="board">
+  <main class="board-main">
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Screen 16 · System states</span>
+        <h2>Loading, empty and error states</h2>
+        <p>Each API error code has one designed treatment, chosen by <span class="t-mono">error.code</span>, never by parsing the message:</p>
+      </header>
+      <table class="spec-table">
+        <tr><th>API answer</th><th>Treatment</th></tr>
+        <tr><td class="t-mono">VALIDATION_FAILED / BAD_REQUEST (400)</td><td>Inline on the fields named in <span class="t-mono">details</span>; summary alert at the top of long forms</td></tr>
+        <tr><td class="t-mono">UNAUTHORIZED (401)</td><td>Session expired modal → sign in → return to the same page</td></tr>
+        <tr><td class="t-mono">FORBIDDEN (403)</td><td>"You don't have access" page with a link home</td></tr>
+        <tr><td class="t-mono">NOT_FOUND (404)</td><td>404 page (or an inline "no longer available" for a hotel)</td></tr>
+        <tr><td class="t-mono">CONFLICT (409)</td><td>Context-specific: rooms taken, hold expired, email taken, already reviewed</td></tr>
+        <tr><td class="t-mono">RATE_LIMITED (429)</td><td>Wait message using <span class="t-mono">Retry-After</span>; the action button counts down</td></tr>
+        <tr><td class="t-mono">UNAVAILABLE / INTERNAL_ERROR (5xx), network failure</td><td>Error panel with retry and the correlation ID reference; TanStack Query retries safe reads twice with backoff, never writes</td></tr>
+      </table>
+      <div class="frames">
+        <div class="frame"><span class="frame-label"><b>Loading</b> · results skeleton</span>
+          <div class="card card-pad" style="width:660px"><div class="grid g-6" style="grid-template-columns:1fr 1fr">
+            <div class="col g-3"><div class="skeleton" style="aspect-ratio:4/3;border-radius:var(--radius-lg)"></div><div class="skeleton" style="height:18px;width:80%"></div><div class="skeleton" style="height:14px;width:55%"></div><div class="skeleton" style="height:14px;width:35%"></div></div>
+            <div class="col g-3"><div class="skeleton" style="aspect-ratio:4/3;border-radius:var(--radius-lg)"></div><div class="skeleton" style="height:18px;width:70%"></div><div class="skeleton" style="height:14px;width:60%"></div><div class="skeleton" style="height:14px;width:30%"></div></div>
+          </div><p class="t-caption" style="margin-top:16px">Skeletons match the real layout, so nothing jumps when data arrives (CLS under 0.1). Shown only after 150 ms, to avoid a flash on fast loads.</p></div>
+        </div>
+        <div class="frame"><span class="frame-label"><b>No results</b></span>
+          <div class="card state"><div class="state-icon" style="background:var(--bg-muted);color:var(--text-secondary)"><i data-icon="search" class="icon-lg"></i></div><h2 class="t-h3">No stays match all your filters</h2><p class="text-secondary">Try removing a filter or searching a nearby city.</p><div class="row g-2 wrap center"><span class="chip">4.5+ stars <i data-icon="x" class="icon-sm"></i></span><span class="chip">Spa <i data-icon="x" class="icon-sm"></i></span></div><button class="btn btn-secondary">Clear all filters</button></div>
+        </div>
+        <div class="frame"><span class="frame-label"><b>Empty</b> · no trips yet</span>
+          <div class="card state"><div class="state-icon" style="background:var(--brand-50);color:var(--brand-700)"><i data-icon="map" class="icon-lg"></i></div><h2 class="t-h3">No trips yet</h2><p class="text-secondary">When you book a stay, it'll appear here with everything you need for the journey.</p><button class="btn btn-primary">Start exploring</button></div>
+        </div>
+      </div>
+      <div class="frames">
+        <div class="frame"><span class="frame-label"><b>Server error</b> · with reference</span>
+          <div class="card state"><div class="state-icon" style="background:var(--danger-50);color:var(--danger-600)"><i data-icon="alert" class="icon-lg"></i></div><h2 class="t-h3">Something went wrong on our side</h2><p class="text-secondary">It's not you. Try again in a moment. If it keeps happening, contact support with this reference.</p><div class="row g-2"><span class="t-mono" style="background:var(--bg-muted);padding:4px 10px;border-radius:6px">9f2c4a1e-77b0-4c1d</span><button class="btn btn-ghost btn-sm btn-icon" aria-label="Copy reference"><i data-icon="copy" class="icon-sm"></i></button></div><div class="row g-3"><button class="btn btn-primary"><i data-icon="refresh"></i>Try again</button><button class="btn btn-secondary">Contact support</button></div></div>
+        </div>
+        <div class="frame"><span class="frame-label"><b>404</b></span>
+          <div class="card state"><span class="t-display" style="color:var(--brand-200)">404</span><h2 class="t-h3">We can't find that page</h2><p class="text-secondary">The link may be old, or the hotel is no longer listed.</p><div class="row g-3"><button class="btn btn-primary">Go to home</button><button class="btn btn-secondary">Search stays</button></div></div>
+        </div>
+        <div class="frame"><span class="frame-label"><b>Session expired</b> · 401</span>
+          <div class="scrim" style="padding:32px;border-radius:12px"><div class="modal" style="width:420px"><div class="modal-body" style="text-align:center;justify-items:center"><div class="state-icon" style="background:var(--brand-50);color:var(--brand-700)"><i data-icon="lock" class="icon-lg"></i></div><h2 class="t-h3">Please sign in again</h2><p class="text-secondary">For your security, you were signed out. You'll come back to this page.</p><button class="btn btn-primary btn-block">Sign in</button></div></div></div>
+        </div>
+      </div>
+      <div class="frames">
+        <div class="frame"><span class="frame-label"><b>Offline</b> · banner</span>
+          <div class="row g-3" style="width:720px;padding:12px 20px;background:var(--neutral-900);color:white;border-radius:var(--radius-md);font-size:14px"><i data-icon="wifi" class="icon-sm"></i><span class="grow">You're offline. We'll reconnect and refresh automatically.</span><button class="btn btn-sm" style="background:rgba(255,255,255,0.12);color:white">Retry now</button></div>
+        </div>
+        <div class="frame"><span class="frame-label"><b>No access</b> · 403</span>
+          <div class="alert alert-warning" style="width:520px"><i data-icon="lock"></i><div><strong>You don't have access to this page</strong>It's for admins. If you think you should, ask an admin to add the role.</div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

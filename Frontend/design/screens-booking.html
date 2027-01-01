@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Staywise design: booking and payment</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/tokens.css" />
+  <link rel="stylesheet" href="assets/ui.css" />
+  <link rel="stylesheet" href="assets/board.css" />
+  <script src="assets/board.js" defer></script>
+  <script src="assets/icons.js" defer></script>
+  <style>
+    .checkout-head { height: var(--header-height); display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-10); background: white; border-bottom: 1px solid var(--border-subtle); }
+    .checkout { max-width: 1120px; margin: 0 auto; padding: var(--space-10) var(--space-10) var(--space-20); display: grid; grid-template-columns: 1fr 420px; gap: var(--space-16); align-items: start; }
+    .summary { position: sticky; top: 24px; }
+    .pay-option { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-md); }
+    .pay-option.is-selected { border: 2px solid var(--brand-600); background: var(--brand-50); padding: calc(var(--space-4) - 1px); }
+    .card-logos { display: flex; gap: 6px; margin-left: auto; }
+    .card-logos span { height: 24px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--border-subtle); font: 700 10px var(--font-sans); display: grid; place-items: center; background: white; }
+    .timer-bar { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-3); background: var(--warning-50); color: #6f3f05; font-size: var(--text-sm); border-bottom: 1px solid #f4d9a9; }
+  </style>
+</head>
+<body class="board">
+  <main class="board-main">
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Screens 06–07 · Checkout</span>
+        <h2>Review your stay, then pay</h2>
+        <p>Pressing Reserve creates a <b>PENDING</b> booking that holds the rooms for 10 minutes (<span class="t-mono">POST /bookingService/api/v1/booking</span> → <span class="t-mono">bookingId</span>, <span class="t-mono">idempotencyKey</span>). The hold timer is visible on every checkout step. Payment success calls <span class="t-mono">POST …/booking/confirm/{idempotencyKey}</span>, which is safe to retry, so a dropped connection never double-books. The checkout header drops the site navigation so nothing pulls the guest away.</p>
+      </header>
+      <div class="frame">
+        <span class="frame-label"><b>Checkout · step 1</b> · your stay and details <span class="size">1440 × 1000</span></span>
+        <div class="screen screen-desktop">
+          <div class="checkout-head"><span class="logo"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span><div class="stepper"><span class="step is-current"><span class="step-num">1</span>Your stay</span><span class="step-line"></span><span class="step"><span class="step-num">2</span>Payment</span><span class="step-line"></span><span class="step"><span class="step-num">3</span>Done</span></div><span class="row g-2 t-body-sm text-secondary"><i data-icon="lock" class="icon-sm"></i>Secure checkout</span></div>
+          <div class="timer-bar"><i data-icon="clock" class="icon-sm"></i><span>Your rooms are held for <b class="tabular">09:42</b>. Finish booking before the timer ends.</span></div>
+          <div class="checkout">
+            <div class="col g-8">
+              <div class="row g-3"><button class="btn btn-ghost btn-icon" aria-label="Back to hotel"><i data-icon="arrow-left"></i></button><h1 class="t-h2">Review your stay</h1></div>
+              <div class="card card-pad col g-5">
+                <div class="row between"><h2 class="t-h4">Your trip</h2></div>
+                <div class="row between"><div class="col"><b class="t-body-sm">Dates</b><span class="text-secondary">Fri 12 – Mon 15 Sept 2027 · 3 nights</span></div><button class="btn btn-link">Change</button></div>
+                <div class="row between"><div class="col"><b class="t-body-sm">Guests</b><span class="text-secondary">2 adults</span></div><button class="btn btn-link">Change</button></div>
+                <div class="row between"><div class="col"><b class="t-body-sm">Room</b><span class="text-secondary">Deluxe double · 1 king bed · Sea view</span></div></div>
+                <p class="t-caption">Changing dates or guests releases this hold and makes a new one.</p>
+              </div>
+              <div class="card card-pad col g-5">
+                <h2 class="t-h4">Who's staying?</h2>
+                <div class="row g-3" style="padding:var(--space-4);background:var(--bg-subtle);border-radius:var(--radius-md)"><span class="avatar">AK</span><div class="col grow"><b>ann_k</b><span class="t-body-sm text-secondary">ann@example.com · confirmation is sent here</span></div><span class="badge badge-success"><i data-icon="check" class="icon-sm"></i>Signed in</span></div>
+                <div class="grid g-4" style="grid-template-columns:1fr 1fr">
+                  <div class="field"><label class="label">Lead guest's full name</label><div class="input">Ann Kowalski</div><span class="hint">As on their ID</span></div>
+                  <div class="field"><label class="label">Phone (optional)</label><div class="input"><span class="row g-2" style="border-right:1px solid var(--border-subtle);padding-right:12px">🇬🇧 +44</span>7700 900123</div></div>
+                </div>
+                <div class="field"><label class="label">Requests for the hotel (optional)</label><div class="input" style="height:96px;align-items:flex-start;padding-top:12px"><span class="placeholder">Arrival time, accessibility needs, a cot…</span></div><span class="hint">Not guaranteed; the hotel will do its best.</span></div>
+              </div>
+              <div class="card card-pad col g-3">
+                <h2 class="t-h4">Cancellation</h2>
+                <p class="text-secondary"><b style="color:var(--success-600)">Free cancellation until 10 Sept, 15:00 (UK time).</b> After that, the first night is charged.</p>
+              </div>
+              <div class="row between"><p class="t-body-sm text-secondary" style="max-width:420px">By continuing you agree to the hotel's rules and Staywise's <a href="#">Terms</a>.</p><button class="btn btn-primary btn-lg">Continue to payment <i data-icon="arrow-right"></i></button></div>
+            </div>
+            <aside class="summary card card-elevated col" style="overflow:hidden">
+              <div class="row g-4" style="padding:var(--space-5)"><div class="media ph-sea" style="width:112px;aspect-ratio:1;flex:none;border-radius:var(--radius-md)"></div><div class="col g-1"><span class="t-caption">Hotel in Brighton</span><b>The Harbour House</b><span class="rating"><i data-icon="star" class="star"></i>4.86 <span class="text-muted" style="font-weight:400">(312)</span></span></div></div>
+              <hr class="divider" />
+              <div class="col g-3" style="padding:var(--space-5)">
+                <h3 class="t-title">Price details</h3>
+                <div class="row between t-body-sm"><span>£310.00 × 3 nights</span><span class="tabular">£930.00</span></div>
+                <div class="row between t-body-sm"><span>Taxes and fees</span><span class="tabular">included</span></div>
+              </div>
+              <hr class="divider" />
+              <div class="row between" style="padding:var(--space-5)"><b>Total (GBP)</b><b class="tabular t-h4">£930.00</b></div>
+              <div style="padding:0 var(--space-5) var(--space-5)"><span class="t-caption">Booking reference SW-10482 · held until 14:32</span></div>
+            </aside>
+          </div>
+        </div>
+      </div>
+
+      <div class="frame">
+        <span class="frame-label"><b>Checkout · step 2</b> · payment <span class="size">1440 × 1000</span></span>
+        <div class="screen screen-desktop">
+          <div class="checkout-head"><span class="logo"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span><div class="stepper"><span class="step is-done"><span class="step-num"><i data-icon="check" class="icon-sm"></i></span>Your stay</span><span class="step-line"></span><span class="step is-current"><span class="step-num">2</span>Payment</span><span class="step-line"></span><span class="step"><span class="step-num">3</span>Done</span></div><span class="row g-2 t-body-sm text-secondary"><i data-icon="lock" class="icon-sm"></i>Secure checkout</span></div>
+          <div class="timer-bar"><i data-icon="clock" class="icon-sm"></i><span>Your rooms are held for <b class="tabular">06:15</b>.</span></div>
+          <div class="checkout">
+            <div class="col g-8">
+              <div class="row g-3"><button class="btn btn-ghost btn-icon" aria-label="Back"><i data-icon="arrow-left"></i></button><h1 class="t-h2">Pay for your stay</h1></div>
+              <div class="col g-3">
+                <div class="pay-option" style="justify-content:center;background:#000;color:white;border-color:#000;height:52px;font-weight:600"><i data-icon="apple"></i>Pay</div>
+                <div class="pay-option" style="justify-content:center;height:52px;font-weight:600"><span style="font-weight:700;color:#4285F4">G</span>Pay</div>
+              </div>
+              <div class="row g-3" style="color:var(--text-muted);font-size:14px"><hr class="divider grow" />or pay by card<hr class="divider grow" /></div>
+              <div class="card card-pad col g-5">
+                <div class="row between"><h2 class="t-h4">Card details</h2><div class="card-logos"><span style="color:#1a1f71">VISA</span><span style="color:#eb001b">MC</span><span style="color:#2e77bc">AMEX</span></div></div>
+                <div class="field"><label class="label">Card number</label><div class="input is-focus"><i data-icon="card"></i><span class="tabular">4242 4242 4242 42</span></div></div>
+                <div class="grid g-4" style="grid-template-columns:1fr 1fr">
+                  <div class="field"><label class="label">Expiry</label><div class="input"><span class="placeholder">MM / YY</span></div></div>
+                  <div class="field"><label class="label">Security code</label><div class="input"><span class="placeholder">CVC</span><span class="input-trailing"><i data-icon="info" class="icon-sm"></i></span></div></div>
+                </div>
+                <div class="field"><label class="label">Name on card</label><div class="input">Ann Kowalski</div></div>
+                <div class="field"><label class="label">Billing country</label><div class="input">United Kingdom<span class="input-trailing"><i data-icon="chevron-down"></i></span></div></div>
+                <p class="t-caption row g-2"><i data-icon="lock" class="icon-sm"></i>Card details go straight to the payment provider (Stripe Elements); Staywise never sees or stores them. 3-D Secure may ask you to approve in your bank app.</p>
+              </div>
+              <button class="btn btn-primary btn-lg btn-block">Confirm and pay £930.00</button>
+              <p class="t-body-sm text-secondary" style="text-align:center">You'll get an email confirmation straight away.</p>
+            </div>
+            <aside class="summary card card-elevated col" style="overflow:hidden">
+              <div class="row g-4" style="padding:var(--space-5)"><div class="media ph-sea" style="width:112px;aspect-ratio:1;flex:none;border-radius:var(--radius-md)"></div><div class="col g-1"><span class="t-caption">12–15 Sept · 2 guests</span><b>The Harbour House</b><span class="t-body-sm text-secondary">Deluxe double</span></div></div>
+              <hr class="divider" />
+              <div class="row between" style="padding:var(--space-5)"><b>Total (GBP)</b><b class="tabular t-h4">£930.00</b></div>
+            </aside>
+          </div>
+        </div>
+      </div>
+      <div class="note"><b>Payment is a backend gap.</b> The booking API today goes straight from PENDING to CONFIRMED. The plan: a Payment service creates a Stripe PaymentIntent for the booking's amount; Stripe's webhook (not the browser) calls confirm with the idempotency key. Until it exists, the app's "Confirm" step calls confirm directly, behind a feature flag.</div>
+    </section>
+
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Screen 08 · Outcomes</span>
+        <h2>Processing, confirmed, expired and conflict</h2>
+      </header>
+      <div class="frames">
+        <div class="frame">
+          <span class="frame-label"><b>Processing</b> · button locked</span>
+          <div class="card card-pad col g-4" style="width:420px;padding:40px;align-items:center;text-align:center">
+            <span class="spinner spinner-lg" style="color:var(--brand-600)"></span>
+            <h2 class="t-h4">Confirming your booking…</h2>
+            <p class="t-body-sm text-secondary">This takes a few seconds. Please don't close this page.</p>
+            <button class="btn btn-primary btn-lg btn-block" aria-busy="true"><span class="spinner"></span>Processing</button>
+          </div>
+        </div>
+        <div class="frame">
+          <span class="frame-label"><b>Hold expired</b> · modal over checkout</span>
+          <div class="scrim" style="padding:40px;border-radius:12px">
+            <div class="modal" style="width:460px">
+              <div class="modal-body" style="text-align:center;justify-items:center;padding:40px">
+                <div style="width:56px;height:56px;border-radius:50%;background:var(--warning-50);display:grid;place-items:center;color:var(--warning-600)"><i data-icon="clock" class="icon-lg"></i></div>
+                <h2 class="t-h3">Your hold has ended</h2>
+                <p class="text-secondary">The rooms went back on sale after 10 minutes. You haven't been charged. They may still be free: check again to make a new hold.</p>
+                <div class="col g-3 w-full"><button class="btn btn-primary btn-block">Check availability again</button><button class="btn btn-ghost btn-block">Back to the hotel</button></div>
+                <span class="t-caption">API: confirm returns 409 "expired"</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="frame">
+          <span class="frame-label"><b>Rooms just taken</b> · 409 on reserve</span>
+          <div class="card card-pad col g-4" style="width:420px">
+            <div class="alert alert-danger"><i data-icon="alert"></i><div><strong>These rooms were just booked by someone else</strong>Nothing was charged. Pick another room type or dates. <span class="t-mono" style="opacity:.8">Ref: 9f2c4a1e</span></div></div>
+            <b class="t-body-sm">Still free for 12–15 Sept</b>
+            <div class="row between" style="padding:12px;border:1px solid var(--border-subtle);border-radius:var(--radius-md)"><div class="col"><b class="t-body-sm">Family suite</b><span class="t-caption">£480 night · £1,440 total</span></div><button class="btn btn-secondary btn-sm">Reserve</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="frame">
+        <span class="frame-label"><b>Booking confirmed</b> <span class="size">1440 × 900</span></span>
+        <div class="screen screen-desktop">
+          <div class="checkout-head"><span class="logo"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span><div class="stepper"><span class="step is-done"><span class="step-num"><i data-icon="check" class="icon-sm"></i></span>Your stay</span><span class="step-line"></span><span class="step is-done"><span class="step-num"><i data-icon="check" class="icon-sm"></i></span>Payment</span><span class="step-line"></span><span class="step is-done"><span class="step-num"><i data-icon="check" class="icon-sm"></i></span>Done</span></div><span class="user-pill"><i data-icon="menu" class="icon-sm"></i><span class="avatar avatar-sm">AK</span></span></div>
+          <div style="max-width:760px;margin:0 auto;padding:64px 40px 96px" class="col g-8">
+            <div class="col g-4" style="align-items:center;text-align:center">
+              <div style="width:72px;height:72px;border-radius:50%;background:var(--success-50);display:grid;place-items:center;color:var(--success-600)"><i data-icon="check-circle" class="icon-lg" style="width:36px;height:36px"></i></div>
+              <h1 class="t-h1">You're going to Brighton</h1>
+              <p class="t-body-lg text-secondary">Booking confirmed. We've emailed the details to <b style="color:var(--text-primary)">ann@example.com</b>.</p>
+            </div>
+            <div class="card card-elevated" style="overflow:hidden">
+              <div class="media ph-sea" style="border-radius:0;aspect-ratio:21/7"></div>
+              <div class="col g-5" style="padding:var(--space-6)">
+                <div class="row between"><div class="col"><b class="t-h4">The Harbour House</b><span class="text-secondary">12 Marine Parade, Brighton</span></div><span class="badge badge-success"><span class="dot"></span>Confirmed</span></div>
+                <div class="grid g-4" style="grid-template-columns:repeat(4,1fr)">
+                  <div class="col"><span class="t-caption">Check in</span><b class="t-body-sm">Fri 12 Sept</b><span class="t-caption">from 15:00</span></div>
+                  <div class="col"><span class="t-caption">Check out</span><b class="t-body-sm">Mon 15 Sept</b><span class="t-caption">by 11:00</span></div>
+                  <div class="col"><span class="t-caption">Guests · room</span><b class="t-body-sm">2 · Deluxe double</b></div>
+                  <div class="col"><span class="t-caption">Reference</span><b class="t-body-sm t-mono">SW-10482</b></div>
+                </div>
+                <hr class="divider" />
+                <div class="row between"><b>Total paid</b><b class="tabular">£930.00</b></div>
+              </div>
+            </div>
+            <div class="row g-3 center"><button class="btn btn-primary">View trip</button><button class="btn btn-secondary"><i data-icon="calendar"></i>Add to calendar</button><button class="btn btn-secondary"><i data-icon="map"></i>Directions</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

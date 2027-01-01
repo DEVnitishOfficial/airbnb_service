@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Staywise design: discover</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/tokens.css" />
+  <link rel="stylesheet" href="assets/ui.css" />
+  <link rel="stylesheet" href="assets/board.css" />
+  <script src="assets/board.js" defer></script>
+  <script src="assets/icons.js" defer></script>
+  <style>
+    .container { max-width: var(--container-max); margin: 0 auto; padding: 0 var(--space-10); }
+    .hero { position: relative; height: 640px; display: grid; align-content: end; padding-bottom: 96px; background: linear-gradient(170deg, #e7f0ee 0%, #bcd8d4 30%, #5f9fa0 55%, #e8d7b6 56%, #d9c29c 100%); }
+    .hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,34,33,0.55) 0%, rgba(6,34,33,0.15) 30%, rgba(6,34,33,0.2) 55%, rgba(6,34,33,0.6) 100%); }
+    .hero > * { position: relative; }
+    .dest { display: grid; gap: var(--space-3); }
+    .map { background: #dfe9e6; background-image: linear-gradient(0deg, rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.6) 1px, transparent 1px); background-size: 64px 64px; position: relative; }
+    .map-pin { position: absolute; background: white; border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 14px; box-shadow: var(--shadow-md); }
+    .map-pin.is-active { background: var(--neutral-900); color: white; transform: scale(1.08); }
+    .gallery { display: grid; grid-template-columns: 2fr 1fr 1fr; grid-template-rows: 220px 220px; gap: 8px; border-radius: var(--radius-xl); overflow: hidden; }
+    .gallery .media { border-radius: 0; aspect-ratio: auto; }
+    .gallery .media::after { display: none; }
+    .sticky-card { position: sticky; top: 96px; }
+  </style>
+</head>
+<body class="board">
+  <main class="board-main">
+
+    <!-- HOME -->
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Screen 01 · Home</span>
+        <h2>Home and search</h2>
+        <p>The search bar is above the fold on every screen size. Below it: destinations (from hotel <span class="t-mono">city</span>/<span class="t-mono">country</span>), guest favourites (the search API sorted by rating), and a short trust strip. <b>API:</b> <span class="t-mono">GET /hotelService/api/v1/hotels/search?location=&amp;minRating=&amp;page=&amp;limit=</span></p>
+      </header>
+      <div class="frame">
+        <span class="frame-label"><b>Home</b> · desktop <span class="size">1440 × auto</span></span>
+        <div class="screen screen-desktop">
+          <header class="site-header" style="position:absolute;top:0;left:0;right:0;z-index:2;background:transparent;border:0;color:white">
+            <span class="logo" style="color:white"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span>
+            <nav class="nav"><button class="btn btn-ghost-inverse btn-sm"><i data-icon="globe" class="icon-sm"></i>EN · £</button><button class="btn btn-ghost-inverse btn-sm">Sign in</button><button class="btn btn-sm" style="background:white;color:var(--neutral-900)">Create account</button></nav>
+          </header>
+          <div class="hero">
+            <div class="container col g-8" style="width:100%">
+              <div class="col g-4" style="max-width:760px">
+                <span class="t-overline" style="color:var(--accent-300)">Hand-picked hotels · 40 countries</span>
+                <h1 class="t-display" style="color:white">Stays worth the journey</h1>
+                <p class="t-body-lg" style="color:rgba(255,255,255,0.9)">Compare rooms, see real availability and book in minutes, with the full price up front.</p>
+              </div>
+              <div class="searchbar" style="max-width:1040px">
+                <div class="searchbar-seg"><span class="searchbar-label">Where</span><span class="searchbar-value">Search destinations</span></div>
+                <div class="searchbar-seg"><span class="searchbar-label">Check in</span><span class="searchbar-value">Add date</span></div>
+                <div class="searchbar-seg"><span class="searchbar-label">Check out</span><span class="searchbar-value">Add date</span></div>
+                <div class="searchbar-seg"><span class="searchbar-label">Guests</span><span class="searchbar-value">Add guests</span></div>
+                <button class="btn btn-primary btn-lg" style="border-radius:var(--radius-lg);margin-left:var(--space-2)"><i data-icon="search"></i>Search</button>
+              </div>
+            </div>
+          </div>
+          <div class="container col g-16" style="padding-top:80px;padding-bottom:96px">
+            <div class="col g-6">
+              <div class="row between"><div class="col g-1"><h2 class="t-h2">Popular destinations</h2><p class="text-secondary">Where guests are booking this month</p></div><div class="row g-2"><button class="btn btn-secondary btn-icon" aria-label="Previous"><i data-icon="chevron-left"></i></button><button class="btn btn-secondary btn-icon" aria-label="Next"><i data-icon="chevron-right"></i></button></div></div>
+              <div class="grid g-6" style="grid-template-columns:repeat(5,1fr)">
+                <div class="dest"><div class="media ph-city" style="aspect-ratio:4/5"></div><b>London</b><span class="t-body-sm text-secondary">312 hotels</span></div>
+                <div class="dest"><div class="media ph-desert" style="aspect-ratio:4/5"></div><b>Dubai</b><span class="t-body-sm text-secondary">208 hotels</span></div>
+                <div class="dest"><div class="media ph-dusk" style="aspect-ratio:4/5"></div><b>Lisbon</b><span class="t-body-sm text-secondary">141 hotels</span></div>
+                <div class="dest"><div class="media ph-alps" style="aspect-ratio:4/5"></div><b>Zermatt</b><span class="t-body-sm text-secondary">46 hotels</span></div>
+                <div class="dest"><div class="media ph-sea" style="aspect-ratio:4/5"></div><b>Santorini</b><span class="t-body-sm text-secondary">97 hotels</span></div>
+              </div>
+            </div>
+            <div class="col g-6">
+              <div class="row between"><div class="col g-1"><h2 class="t-h2">Guest favourites</h2><p class="text-secondary">The highest-rated stays, from real reviews</p></div><a href="#" class="t-body-sm" style="font-weight:600">Show all <i data-icon="arrow-right" class="icon-sm" style="vertical-align:-3px"></i></a></div>
+              <div class="grid g-6" style="grid-template-columns:repeat(4,1fr)" id="fav"></div>
+            </div>
+            <div class="grid g-6" style="grid-template-columns:repeat(3,1fr);padding:40px;border-radius:var(--radius-xl);background:var(--brand-50)">
+              <div class="row g-4 start"><i data-icon="receipt" class="icon-lg" style="color:var(--brand-700)"></i><div class="col g-1"><b>The price you see is the price you pay</b><span class="t-body-sm text-secondary">Taxes and fees included before you book.</span></div></div>
+              <div class="row g-4 start"><i data-icon="clock" class="icon-lg" style="color:var(--brand-700)"></i><div class="col g-1"><b>Rooms held while you pay</b><span class="t-body-sm text-secondary">Nobody else can take them for 10 minutes.</span></div></div>
+              <div class="row g-4 start"><i data-icon="star" class="icon-lg" style="color:var(--brand-700)"></i><div class="col g-1"><b>Reviews from real stays</b><span class="t-body-sm text-secondary">Only guests who finished a stay can review it.</span></div></div>
+            </div>
+          </div>
+          <footer class="site-footer"><div class="container row between" style="padding:0"><span class="logo" style="color:white"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span><span>© 2027 Staywise · Privacy · Terms · Cookies</span><span class="row g-3"><i data-icon="globe" class="icon-sm"></i>English (UK) · £ GBP</span></div></footer>
+        </div>
+      </div>
+    </section>
+
+    <!-- RESULTS -->
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Screen 02 · Search results</span>
+        <h2>Search results with filters and map</h2>
+        <p>Filters and the page live in the URL (<span class="t-mono">/search?location=Dubai&amp;checkIn=…&amp;minRating=4&amp;page=2</span>) so results can be shared and the back button works. TanStack Query caches each page; the next page is prefetched. The map is a progressive enhancement: hotels without coordinates still list. <b>API:</b> <span class="t-mono">GET …/hotels/search</span> (q, location, minRating, page, limit ≤ 100).</p>
+      </header>
+      <div class="frame">
+        <span class="frame-label"><b>Results</b> · desktop, list + map <span class="size">1440 × 1100</span></span>
+        <div class="screen screen-desktop">
+          <header class="site-header"><span class="logo"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span>
+            <div class="row" style="border:1px solid var(--border-default);border-radius:999px;height:48px;padding:0 6px 0 20px;gap:16px;box-shadow:var(--shadow-xs)"><b class="t-body-sm">Dubai</b><span style="width:1px;height:20px;background:var(--border-subtle)"></span><span class="t-body-sm">12–15 Sept</span><span style="width:1px;height:20px;background:var(--border-subtle)"></span><span class="t-body-sm text-secondary">2 guests</span><span style="width:36px;height:36px;border-radius:50%;background:var(--action-primary);color:white;display:grid;place-items:center"><i data-icon="search" class="icon-sm"></i></span></div>
+            <nav class="nav"><button class="btn btn-ghost btn-sm"><i data-icon="globe" class="icon-sm"></i>EN · £</button><button class="btn btn-ghost btn-sm">Trips</button><span class="user-pill"><i data-icon="menu" class="icon-sm"></i><span class="avatar avatar-sm">AK</span></span></nav></header>
+          <div class="row g-3" style="padding:16px 40px;border-bottom:1px solid var(--border-subtle);background:white">
+            <span class="chip"><i data-icon="sliders" class="icon-sm"></i>Filters · 1</span>
+            <span class="chip">Any rating</span><span class="chip is-selected">4+ stars</span><span class="chip">4.5+ stars</span>
+            <span style="width:1px;height:24px;background:var(--border-subtle)"></span>
+            <span class="chip">Pool</span><span class="chip">Free parking</span><span class="chip">Breakfast</span><span class="chip">Spa</span>
+            <span class="grow"></span><span class="row g-2 t-body-sm"><span class="text-secondary">Sort</span><b>Best rated</b><i data-icon="chevron-down" class="icon-sm"></i></span>
+          </div>
+          <div class="row start" style="height:980px">
+            <div class="col g-6" style="width:820px;padding:24px 40px;overflow:hidden">
+              <div class="row between"><span class="t-body-sm"><b>208 stays</b> in Dubai · 12–15 Sept · prices include taxes</span><span class="row g-2 t-body-sm text-secondary"><i data-icon="map" class="icon-sm"></i>Map on</span></div>
+              <div class="grid g-6" style="grid-template-columns:1fr 1fr" id="results"></div>
+              <div class="row center"><div class="pagination"><span class="page"><i data-icon="chevron-left" class="icon-sm"></i></span><span class="page is-current">1</span><span class="page">2</span><span class="page">3</span><span class="page">…</span><span class="page">11</span><span class="page"><i data-icon="chevron-right" class="icon-sm"></i></span></div></div>
+            </div>
+            <div class="map grow" style="height:100%">
+              <span class="map-pin" style="top:180px;left:120px">£410</span>
+              <span class="map-pin is-active" style="top:260px;left:260px">£310</span>
+              <span class="map-pin" style="top:420px;left:180px">£220</span>
+              <span class="map-pin" style="top:360px;left:420px">£690</span>
+              <span class="map-pin" style="top:600px;left:320px">£185</span>
+              <div class="card card-elevated" style="position:absolute;top:310px;left:200px;width:280px;overflow:hidden"><div class="media ph-pool" style="border-radius:0;aspect-ratio:16/9"></div><div class="col g-1" style="padding:12px 16px"><div class="row between"><b class="t-body-sm">Al Qasr Residences</b><span class="rating"><i data-icon="star" class="star"></i>4.91</span></div><span class="t-body-sm"><b>£310</b> night · £930 total</span></div></div>
+              <div class="col g-2" style="position:absolute;top:24px;right:24px"><button class="btn btn-secondary btn-icon" aria-label="Zoom in"><i data-icon="plus"></i></button><button class="btn btn-secondary btn-icon" aria-label="Zoom out"><i data-icon="minus"></i></button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DETAIL -->
+    <section class="board-section">
+      <header>
+        <span class="t-overline">Screen 03 · Hotel detail</span>
+        <h2>Hotel detail, rooms and reviews</h2>
+        <p>The booking card stays in view as the guest scrolls. Picking dates checks each room type's real availability; a room type with no free nights says so instead of disappearing. Reviews show the reviewer's username only (the API never returns emails). <b>API:</b> <span class="t-mono">GET …/hotels/id/{id}</span> · <span class="t-mono">GET …/room-categories/hotel/{hotelId}</span> · <span class="t-mono">POST …/rooms/available</span> · <span class="t-mono">GET /reviewService/reviews/hotel?hotelId=</span></p>
+      </header>
+      <div class="frame">
+        <span class="frame-label"><b>Hotel detail</b> · desktop <span class="size">1440 × auto</span></span>
+        <div class="screen screen-desktop">
+          <header class="site-header"><span class="logo"><span class="logo-mark"><i data-icon="home" class="icon-sm"></i></span>Staywise</span>
+            <div class="row" style="border:1px solid var(--border-default);border-radius:999px;height:48px;padding:0 6px 0 20px;gap:16px;box-shadow:var(--shadow-xs)"><b class="t-body-sm">Brighton</b><span style="width:1px;height:20px;background:var(--border-subtle)"></span><span class="t-body-sm">12–15 Sept</span><span style="width:1px;height:20px;background:var(--border-subtle)"></span><span class="t-body-sm text-secondary">2 guests</span><span style="width:36px;height:36px;border-radius:50%;background:var(--action-primary);color:white;display:grid;place-items:center"><i data-icon="search" class="icon-sm"></i></span></div>
+            <nav class="nav"><button class="btn btn-ghost btn-sm">Trips</button><span class="user-pill"><i data-icon="menu" class="icon-sm"></i><span class="avatar avatar-sm">AK</span></span></nav></header>
+          <div class="container col g-8" style="padding-top:32px;padding-bottom:96px">
+            <div class="row g-2 t-body-sm text-secondary"><a href="#">United Kingdom</a><i data-icon="chevron-right" class="icon-sm"></i><a href="#">Brighton</a><i data-icon="chevron-right" class="icon-sm"></i><span>The Harbour House</span></div>
+            <div class="row between start">
+              <div class="col g-2"><h1 class="t-h1">The Harbour House</h1>
+                <div class="row g-3 t-body-sm"><span class="rating"><i data-icon="star" class="star"></i>4.86</span><a href="#reviews" style="color:var(--text-primary);text-decoration:underline">312 reviews</a><span class="text-muted">·</span><span class="row g-1"><i data-icon="pin" class="icon-sm"></i>12 Marine Parade, Brighton, United Kingdom</span><span class="badge badge-premium"><i data-icon="sparkle" class="icon-sm"></i>Guest favourite</span></div></div>
+              <div class="row g-2"><button class="btn btn-ghost btn-sm"><i data-icon="share" class="icon-sm"></i>Share</button><button class="btn btn-ghost btn-sm"><i data-icon="heart" class="icon-sm"></i>Save</button></div>
+            </div>
+            <div class="gallery" style="position:relative">
+              <div class="media ph-sea" style="grid-row:span 2"></div><div class="media ph-room"></div><div class="media ph-pool"></div><div class="media ph-dusk"></div><div class="media ph-forest"></div>
+              <button class="btn btn-secondary btn-sm" style="position:absolute;right:16px;bottom:16px"><i data-icon="grid" class="icon-sm"></i>Show all 24 photos</button>
+            </div>
+            <div class="row g-16 start">
+              <div class="col g-10 grow">
+                <div class="col g-4"><h2 class="t-h3">A calm seafront retreat facing the pier</h2><p class="t-body-lg text-secondary">Forty rooms in a restored Regency townhouse, a short walk from the Lanes. Most rooms look straight out to sea; the rooftop terrace serves breakfast until 11.</p>
+                  <div class="row g-8 t-body-sm"><span class="row g-2"><i data-icon="clock"></i><span><b>Check-in</b> from 15:00</span></span><span class="row g-2"><i data-icon="clock"></i><span><b>Check-out</b> by 11:00</span></span><span class="row g-2"><i data-icon="pin"></i><span>Times are local (Europe/London)</span></span></div></div>
+                <hr class="divider" />
+                <div class="col g-4"><h2 class="t-h3">What this place offers</h2>
+                  <div class="grid g-4" style="grid-template-columns:1fr 1fr">
+                    <span class="row g-3"><i data-icon="wifi"></i>Fast Wi-Fi</span><span class="row g-3"><i data-icon="waves"></i>Rooftop pool</span><span class="row g-3"><i data-icon="coffee"></i>Breakfast included</span><span class="row g-3"><i data-icon="car"></i>Parking (£18 / night)</span><span class="row g-3"><i data-icon="snow"></i>Air conditioning</span><span class="row g-3"><i data-icon="spa"></i>Spa</span>
+                  </div><button class="btn btn-secondary" style="align-self:flex-start">Show all 18 amenities</button></div>
+                <hr class="divider" />
+                <div class="col g-4"><div class="row between"><h2 class="t-h3">Choose your room</h2><span class="t-body-sm text-secondary">12–15 Sept · 3 nights · 2 guests</span></div>
+                  <div class="card row g-6" style="padding:var(--space-4);border:2px solid var(--brand-600)"><div class="media ph-room" style="width:200px;flex:none"></div><div class="col g-2 grow"><div class="row between start"><div class="col g-1"><b class="t-title">Deluxe double</b><span class="t-body-sm text-secondary">1 king bed · 32 m² · Sea view</span></div><span class="badge badge-success"><span class="dot"></span>4 left</span></div><span class="t-body-sm" style="color:var(--success-600)">Free cancellation until 10 Sept</span><div class="row between" style="margin-top:auto"><div class="price"><span class="price-amount">£310</span><span class="price-unit">night · £930 total</span></div><button class="btn btn-primary"><i data-icon="check"></i>Selected</button></div></div></div>
+                  <div class="card row g-6" style="padding:var(--space-4)"><div class="media ph-dusk" style="width:200px;flex:none"></div><div class="col g-2 grow"><div class="row between start"><div class="col g-1"><b class="t-title">Family suite</b><span class="t-body-sm text-secondary">2 beds · 48 m² · Balcony</span></div><span class="badge badge-warning"><span class="dot"></span>1 left</span></div><span class="t-body-sm text-secondary">Non-refundable</span><div class="row between" style="margin-top:auto"><div class="price"><span class="price-amount">£480</span><span class="price-unit">night · £1,440 total</span></div><button class="btn btn-secondary">Select</button></div></div></div>
+                  <div class="card row g-6" style="padding:var(--space-4);background:var(--bg-subtle)"><div class="media ph-city" style="width:200px;flex:none;filter:grayscale(.6);opacity:.7"></div><div class="col g-2 grow"><div class="row between start"><div class="col g-1"><b class="t-title" style="color:var(--text-secondary)">Single room</b><span class="t-body-sm text-secondary">1 single bed · 16 m²</span></div><span class="badge badge-neutral">Sold out</span></div><span class="t-body-sm text-secondary">No free nights for these dates. <a href="#">Try 13–16 Sept</a></span></div></div>
+                </div>
+                <hr class="divider" />
+                <div class="col g-6" id="reviews"><div class="row g-4"><span class="rating-score" style="height:48px;min-width:56px;font-size:20px">4.86</span><div class="col"><h2 class="t-h3">Exceptional</h2><span class="text-secondary">312 reviews from guests who stayed</span></div></div>
+                  <div class="grid g-8" style="grid-template-columns:1fr 1fr">
+                    <div class="col g-3"><div class="row g-3"><span class="avatar">SM</span><div class="col"><b>sarah_m</b><span class="t-caption">August 2027 · 3 nights</span></div></div><span class="rating"><i data-icon="star" class="star"></i><i data-icon="star" class="star"></i><i data-icon="star" class="star"></i><i data-icon="star" class="star"></i><i data-icon="star" class="star"></i><span class="sr-only">Rated 5 out of 5</span></span><p class="t-body-sm">Woke up to the sea every morning. Staff remembered our names by day two. The rooftop breakfast alone is worth it.</p></div>
+                    <div class="col g-3"><div class="row g-3"><span class="avatar" style="background:var(--accent-100);color:var(--accent-700)">OA</span><div class="col"><b>omar.a</b><span class="t-caption">July 2027 · 2 nights</span></div></div><span class="rating"><i data-icon="star" class="star"></i><i data-icon="star" class="star"></i><i data-icon="star" class="star"></i><i data-icon="star" class="star"></i><i data-icon="star" class="star" style="opacity:.25"></i><span class="sr-only">Rated 4 out of 5</span></span><p class="t-body-sm">Beautiful building and a great location. Street noise on Saturday night, so ask for a room at the back if you sleep lightly.</p></div>
+                  </div><button class="btn btn-secondary" style="align-self:flex-start">Show all 312 reviews</button></div>
+              </div>
+              <aside style="width:400px;flex:none" class="sticky-card">
+                <div class="card card-elevated col g-5" style="padding:var(--space-6)">
+                  <div class="price"><span class="price-amount" style="font-size:var(--text-2xl)">£310</span><span class="price-unit">night</span></div>
+                  <div style="border:1px solid var(--border-input);border-radius:var(--radius-md);overflow:hidden">
+                    <div class="row"><div class="col grow" style="padding:10px 14px;border-right:1px solid var(--border-input)"><span class="searchbar-label">CHECK IN</span><span class="t-body-sm">12/09/2027</span></div><div class="col grow" style="padding:10px 14px"><span class="searchbar-label">CHECK OUT</span><span class="t-body-sm">15/09/2027</span></div></div>
+                    <div class="row between" style="padding:10px 14px;border-top:1px solid var(--border-input)"><div class="col"><span class="searchbar-label">GUESTS</span><span class="t-body-sm">2 adults</span></div><i data-icon="chevron-down"></i></div>
+                  </div>
+                  <div class="row between t-body-sm"><span class="text-secondary">Room</span><b>Deluxe double</b></div>
+                  <button class="btn btn-primary btn-lg btn-block">Reserve</button>
+                  <p class="t-body-sm text-secondary" style="text-align:center">You won't be charged yet</p>
+                  <div class="col g-3 t-body-sm">
+                    <div class="row between"><span style="text-decoration:underline">£310 × 3 nights</span><span class="tabular">£930.00</span></div>
+                    <div class="row between"><span style="text-decoration:underline">Taxes and fees</span><span class="tabular">included</span></div>
+                  </div>
+                  <hr class="divider" />
+                  <div class="row between"><b>Total (GBP)</b><b class="tabular">£930.00</b></div>
+                </div>
+                <p class="t-body-sm text-secondary" style="text-align:center;margin-top:16px"><i data-icon="shield" class="icon-sm" style="vertical-align:-3px"></i> Rooms are held for you while you pay</p>
+              </aside>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const hotels = [
+      ["ph-sea","Brighton, United Kingdom","The Harbour House","4.86","£310","£930",true],
+      ["ph-desert","Dubai, UAE","Al Qasr Residences","4.91","£410","£1,230",true],
+      ["ph-alps","Zermatt, Switzerland","Chalet Matterblick","4.78","£520","£1,560",false],
+      ["ph-dusk","Lisbon, Portugal","Casa do Alfama","4.74","£190","£570",false],
+    ];
+    const card = ([ph,loc,name,r,p,t,fav]) => `<article class="col g-3"><div class="media ${ph}">${fav?'<span class="media-tag badge badge-premium"><i data-icon="sparkle" class="icon-sm"></i>Guest favourite</span>':''}<button class="media-fav" aria-label="Save"><i data-icon="heart"></i></button><span class="media-dots"><i></i><i></i><i></i><i></i></span></div><div class="col g-1"><div class="row between"><b class="t-body">${loc}</b><span class="rating"><i data-icon="star" class="star"></i>${r}</span></div><span class="t-body-sm text-secondary">${name}</span><div class="price" style="margin-top:4px"><span class="price-amount" style="font-size:var(--text-base)">${p}</span><span class="price-unit">night · ${t} total</span></div></div></article>`;
+    document.getElementById("fav").innerHTML = hotels.map(card).join("");
+    const res = [
+      ["ph-pool","Downtown Dubai","Al Qasr Residences","4.91","£310","£930",true],
+      ["ph-desert","Dubai Marina","Marina Sands Hotel","4.82","£410","£1,230",false],
+      ["ph-city","Business Bay","The Meridian Tower","4.70","£220","£660",false],
+      ["ph-dusk","Jumeirah","Dar Al Bahr","4.66","£690","£2,070",true],
+    ];
+    document.getElementById("results").innerHTML = res.map(card).join("");
+  </script>
+</body>
+</html>
