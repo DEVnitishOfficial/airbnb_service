@@ -45,6 +45,14 @@ describe("sendBookingEmail", () => {
         templateId: "review-reminder",
         subject: "How was your stay? Review booking #11",
       }),
+      "review-reminder-11", // one job per booking, so a retried enqueue is not sent twice
+    );
+  });
+
+  it("reports whether the mail was queued", async () => {
+    await expect(sendBookingEmail("confirmed", booking)).resolves.toBe(true);
+    await expect(sendBookingEmail("confirmed", { ...booking, contactEmail: null })).resolves.toBe(
+      false,
     );
   });
 
@@ -55,7 +63,7 @@ describe("sendBookingEmail", () => {
 
   it("never fails the booking when the queue is down", async () => {
     vi.mocked(addEmailToQueue).mockRejectedValue(new Error("redis down"));
-    await expect(sendBookingEmail("expired", booking)).resolves.toBeUndefined();
+    await expect(sendBookingEmail("expired", booking)).resolves.toBe(false);
   });
 
   it("gives up on a queue that never answers", async () => {
@@ -64,7 +72,7 @@ describe("sendBookingEmail", () => {
       vi.mocked(addEmailToQueue).mockReturnValue(new Promise(() => {}));
       const sent = sendBookingEmail("confirmed", booking);
       await vi.advanceTimersByTimeAsync(EMAIL_ENQUEUE_TIMEOUT_MS);
-      await expect(sent).resolves.toBeUndefined();
+      await expect(sent).resolves.toBe(false);
     } finally {
       vi.useRealTimers();
     }

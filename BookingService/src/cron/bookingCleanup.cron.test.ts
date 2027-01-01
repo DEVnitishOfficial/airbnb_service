@@ -10,7 +10,7 @@ const task = vi.hoisted(() => ({ stop: vi.fn() }));
 vi.mock("../prisma/client", () => ({ default: prisma }));
 vi.mock("../config/redis.config", () => ({ redlock }));
 vi.mock("node-cron", () => ({ default: { schedule: vi.fn(() => task) } }));
-vi.mock("../services/bookingEmails", () => ({ sendBookingEmail: vi.fn(async () => {}) }));
+vi.mock("../services/bookingEmails", () => ({ sendBookingEmail: vi.fn(async () => true) }));
 vi.mock("axios", () => ({ default: { post: vi.fn() } }));
 vi.mock("../config", () => ({
   serverConfig: {
@@ -185,6 +185,26 @@ describe("sendReviewReminders", () => {
       data: { reviewReminderAt: now },
     });
     expect(sendBookingEmail).toHaveBeenCalledWith("review-reminder", stay);
+  });
+
+  it("gives the claim back when the reminder could not be queued, so a later run retries", async () => {
+    prisma.booking.findMany.mockResolvedValue([{ id: 21, contactEmail: "guest@example.com" }]);
+    vi.mocked(sendBookingEmail).mockResolvedValueOnce(false);
+
+    await sendReviewReminders(now);
+
+    expect(prisma.booking.updateMany).toHaveBeenLastCalledWith({
+      where: { id: 21, reviewReminderAt: now },
+      data: { reviewReminderAt: null },
+    });
+  });
+
+  it("keeps the claim once the reminder is queued", async () => {
+    prisma.booking.findMany.mockResolvedValue([{ id: 21, contactEmail: "guest@example.com" }]);
+
+    await sendReviewReminders(now);
+
+    expect(prisma.booking.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it("does not remind again when another run already claimed the booking", async () => {

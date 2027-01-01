@@ -28,8 +28,9 @@ const bookingForEmail = {
  * Asks guests to review their stay once it is over: confirmed bookings whose
  * checkout has passed. Each booking is claimed with a conditional update
  * before its mail is queued, so it is reminded at most once even if two runs
- * overlap. The mail is best effort, like the status mails: if queueing fails
- * after the claim, that guest is not reminded.
+ * overlap. If the mail can't be queued (Redis down, a timeout), the claim is
+ * given back, so a later run tries again; the reminder's fixed job id keeps
+ * a timed-out enqueue that did land from being sent twice.
  */
 export async function sendReviewReminders(now: Date = new Date()) {
   const due = await prisma.booking.findMany({
@@ -48,8 +49,11 @@ export async function sendReviewReminders(now: Date = new Date()) {
       where: { id: booking.id, reviewReminderAt: null },
       data: { reviewReminderAt: now },
     });
-    if (count === 1) {
-      await sendBookingEmail("review-reminder", booking);
+    if (count === 1 && !(await sendBookingEmail("review-reminder", booking))) {
+      await prisma.booking.updateMany({
+        where: { id: booking.id, reviewReminderAt: now },
+        data: { reviewReminderAt: null },
+      });
     }
   }
 }

@@ -53,13 +53,21 @@ function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
  * and a queue that stops answering is given up on after
  * EMAIL_ENQUEUE_TIMEOUT_MS.
  * A booking without a contact email gets no mail.
+ *
+ * Resolves true once the mail is queued, false if it was not (or may not have
+ * been): a caller that must not lose the mail, like the review reminder, can
+ * try again later. The review reminder has one job id per booking, so such a
+ * retry never queues it twice.
  */
-export async function sendBookingEmail(kind: BookingEmailKind, booking: BookingForEmail) {
+export async function sendBookingEmail(
+  kind: BookingEmailKind,
+  booking: BookingForEmail,
+): Promise<boolean> {
   if (!booking.contactEmail) {
-    return;
+    return false;
   }
   try {
-    const enqueue = addEmailToQueue({
+    const mail = {
       to: booking.contactEmail,
       subject: SUBJECTS[kind](booking.id),
       templateId: TEMPLATES[kind],
@@ -71,9 +79,15 @@ export async function sendBookingEmail(kind: BookingEmailKind, booking: BookingF
         amount: (booking.bookingAmount / 100).toFixed(2),
         expiresAt: booking.expiredAt ? booking.expiredAt.toISOString() : null,
       },
-    });
+    };
+    const enqueue =
+      kind === "review-reminder"
+        ? addEmailToQueue(mail, `review-reminder-${booking.id}`)
+        : addEmailToQueue(mail);
     await withDeadline(enqueue, EMAIL_ENQUEUE_TIMEOUT_MS);
+    return true;
   } catch (error) {
     logger.error(`Could not queue the ${kind} email for booking ${booking.id}`, errorField(error));
+    return false;
   }
 }
