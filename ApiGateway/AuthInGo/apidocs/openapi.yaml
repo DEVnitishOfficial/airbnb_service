@@ -144,6 +144,8 @@ paths:
     post:
       tags: [users]
       summary: Usernames for a list of user ids (any signed-in user, or a backend service with X-Internal-Token; no emails)
+      # Either a user's token or the service token; service calls are not rate limited
+      security: [{ bearer: [] }, { serviceToken: [] }]
       requestBody:
         required: true
         content:
@@ -559,6 +561,11 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    serviceToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: The internal service token, for backend services calling on their own behalf
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
     UserId: { name: userId, in: path, required: true, schema: { type: integer, minimum: 1 } }
