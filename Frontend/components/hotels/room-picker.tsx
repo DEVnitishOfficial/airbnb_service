@@ -40,6 +40,19 @@ export function RoomPicker({ rooms, initialStay, guests, signedIn }: Props) {
   const ids = { checkIn: useId(), checkOut: useId(), error: useId() };
   const [checkIn, setCheckIn] = useState(initialStay?.checkIn ?? "");
   const [checkOut, setCheckOut] = useState(initialStay?.checkOut ?? "");
+
+  // With Cache Components a visited page can stay mounted (hidden) and come
+  // back with new URL dates: adopt them when they change. Not a `key`: this
+  // picker's own router.replace would remount it on every date edit.
+  const urlStay = initialStay ? `${initialStay.checkIn}/${initialStay.checkOut}` : "";
+  const [seenUrlStay, setSeenUrlStay] = useState(urlStay);
+  if (urlStay !== seenUrlStay) {
+    setSeenUrlStay(urlStay);
+    if (initialStay) {
+      setCheckIn(initialStay.checkIn);
+      setCheckOut(initialStay.checkOut);
+    }
+  }
   const todayDay = useToday();
 
   const nights = checkIn && checkOut ? nightsBetween(checkIn, checkOut) : 0;
