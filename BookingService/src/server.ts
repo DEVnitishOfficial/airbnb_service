@@ -13,11 +13,19 @@ import { getRedisConnObject } from "./config/redis.config";
 import prisma from "./prisma/client";
 import { onStopSignal, shutdown } from "./utils/shutdown";
 import { healthRouter } from "./utils/health";
+import { assertStripeConfig } from "./payments/stripe.client";
+import { stripeWebhookHandler } from "./controller/stripeWebhook.controller";
 
 // Refuse to start without the internal token rather than run unprotected
 const internalToken = assertInternalToken(serverConfig.INTERNAL_SERVICE_TOKEN);
 // ...and with a malformed HotelService address, which would fail every booking
 assertServiceBaseUrl("HOTEL_SERVICE_URL", serverConfig.HOTEL_SERVICE_URL);
+// ...and with half a Stripe setup, or live keys
+assertStripeConfig(
+  serverConfig.STRIPE_SECRET_KEY,
+  serverConfig.STRIPE_WEBHOOK_SECRET,
+  serverConfig.PAYMENT_CURRENCY,
+);
 
 const app = express();
 
@@ -32,9 +40,17 @@ app.use(
 // Before anything else: a request that did not come through the gateway (or
 // from another service) is rejected without being parsed or routed.
 app.use(requireInternalToken(internalToken));
-app.use(express.json());
-
 app.use(attachCorrelationIdMiddleware);
+
+// Stripe signs the exact bytes it sent, so this route reads the raw body and
+// is registered before the JSON parser
+app.post(
+  "/api/v1/payments/stripe/webhook",
+  express.raw({ type: "application/json", limit: "256kb" }),
+  stripeWebhookHandler,
+);
+
+app.use(express.json());
 
 app.use("/api/v1", v1Router);
 app.use("/api/v2", v2Router);

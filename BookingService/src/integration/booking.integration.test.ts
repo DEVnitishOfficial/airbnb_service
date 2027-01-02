@@ -133,6 +133,7 @@ describe.skipIf(!DATABASE_URL || !REDIS_URL)("booking flow against MySQL and Red
     });
 
   beforeEach(async () => {
+    await prisma.payment.deleteMany();
     await prisma.idempotencyKey.deleteMany();
     await prisma.booking.deleteMany();
     openNights(1);

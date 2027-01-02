@@ -484,7 +484,7 @@ paths:
   /bookingService/api/v1/booking/{id}:
     get:
       tags: [bookings]
-      summary: One of your bookings; a PENDING one includes its idempotencyKey to confirm with
+      summary: One of your bookings; a PENDING one includes its idempotencyKey to confirm with, and payment shows a card payment's status
       parameters:
         - $ref: "#/components/parameters/Id"
       responses:
@@ -500,6 +500,44 @@ paths:
         "200": { $ref: "#/components/responses/Ok" }
         "404": { description: "No such booking, or not yours", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "409": { description: "Already cancelled or expired, the booking didn't go through, or the stay has started", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /bookingService/api/v1/booking/{id}/payment:
+    post:
+      tags: [bookings]
+      summary: Start (or resume) the card payment for your hold
+      description: "With Stripe set up, a booking is confirmed by paying for it. data is { status: open, clientSecret, amount, currency } for Stripe.js to pay, or { status: paid } when it already is. One PaymentIntent per booking, so a retry never charges twice."
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { description: "No such booking, not yours, or card payment isn't set up", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "The hold has ended, didn't go through, or the booking is no longer pending", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /bookingService/api/v1/booking/{id}/payment/sync:
+    post:
+      tags: [bookings]
+      summary: Check your booking's card payment with Stripe, confirming it if paid; answers with the booking
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { description: "No such booking, not yours, or card payment isn't set up", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /bookingService/api/v1/payments/stripe/webhook:
+    post:
+      tags: [bookings]
+      summary: Stripe's webhook (called by Stripe)
+      description: "Needs no token: the event is trusted only if its Stripe-Signature header checks out against the raw body. payment_intent.succeeded confirms the booking, or refunds it if it was cancelled or expired meanwhile. Other events are acknowledged and ignored."
+      security: []
+      parameters:
+        - { name: Stripe-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200": { description: Event received }
+        "400": { description: Missing or invalid signature, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Card payment isn't set up, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "500": { description: "Applying the event failed; Stripe sends it again", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /bookingService/api/v1/booking/confirm/{idempotencyKey}:
     post:
       tags: [bookings]
@@ -511,7 +549,7 @@ paths:
         "400": { description: Not a valid idempotency key, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "403": { description: Not your booking, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { $ref: "#/components/responses/Error" }
-        "409": { description: The booking expired or was cancelled before it was confirmed, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "The booking expired or was cancelled before it was confirmed, or card payment is on (pay to confirm)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /reviewService/reviews:
     get:

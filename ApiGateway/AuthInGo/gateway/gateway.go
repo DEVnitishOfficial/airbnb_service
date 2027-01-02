@@ -33,6 +33,11 @@ type Service struct {
 	Routes []Route
 }
 
+// StripeWebhookPattern is BookingService's Stripe webhook: the one public
+// route that changes data, because the caller proves itself with a signature
+// instead of a token.
+const StripeWebhookPattern = "/api/v1/payments/stripe/webhook"
+
 // Guest is the pseudo-role of a route anyone may call, signed in or not. It
 // must be listed on purpose: a route with no roles is a configuration error.
 const Guest = "guest"
@@ -75,6 +80,13 @@ func DefaultServices(u Upstreams) []Service {
 				{http.MethodGet, "/api/v1/booking", anyUser},
 				{http.MethodGet, "/api/v1/booking/{id}", anyUser},
 				{http.MethodPost, "/api/v1/booking/{id}/cancel", anyUser},
+				// Card payment for the caller's hold: start or resume it, and
+				// check it when the guest comes back from paying
+				{http.MethodPost, "/api/v1/booking/{id}/payment", anyUser},
+				{http.MethodPost, "/api/v1/booking/{id}/payment/sync", anyUser},
+				// Stripe calls this with no token; BookingService trusts an
+				// event only if its signature checks out against the raw body
+				{http.MethodPost, StripeWebhookPattern, public},
 			},
 		},
 		{

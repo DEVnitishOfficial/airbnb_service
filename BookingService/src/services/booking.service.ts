@@ -31,6 +31,7 @@ import axios from "axios";
 import { sendBookingEmail } from "./bookingEmails";
 import { ExecutionError } from "redlock";
 import logger, { errorField } from "../config/logger.config";
+import { paymentsEnabled } from "../payments/stripe.client";
 
 // Bookings that still hold, or may hold, their rooms
 const ACTIVE_BOOKING_STATUSES: BookingStatus[] = ["PENDING", "CONFIRMED", "CHECKED_IN"];
@@ -212,6 +213,12 @@ export async function confirmBookingService(idempotencyKey: string, currentUserI
         return { booking, repeated: true };
       }
       throw await whyNotConfirmable(tx, idempotencyKeyData.bookingId);
+    }
+
+    // With card payments on, a booking is confirmed by paying for it (see
+    // payment.service), never by its key alone
+    if (paymentsEnabled()) {
+      throw new ConflictError("Pay for this booking by card to confirm it");
     }
 
     // If either write throws, the transaction rolls back and the booking stays

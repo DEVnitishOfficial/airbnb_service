@@ -4,6 +4,7 @@ import (
 	"AuthInGo/middlewares"
 	"AuthInGo/servicetoken"
 	"AuthInGo/token"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -50,13 +51,16 @@ func (r rolesByUser) HasAllRoles(id int64, want []string) (bool, error) {
 
 // backend records every request that reaches it.
 type backend struct {
-	mu   sync.Mutex
-	hits []*http.Request
+	mu     sync.Mutex
+	hits   []*http.Request
+	bodies [][]byte
 }
 
 func (b *backend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
 	b.mu.Lock()
 	b.hits = append(b.hits, r.Clone(r.Context()))
+	b.bodies = append(b.bodies, body)
 	b.mu.Unlock()
 	w.WriteHeader(http.StatusTeapot) // distinctive, so tests know the backend answered
 }
@@ -307,6 +311,44 @@ func TestGuestsTripsNeedASignedInUser(t *testing.T) {
 	}
 }
 
+func TestStripeWebhookReachesBookingServiceUntouched(t *testing.T) {
+	f := newFixture(t)
+	payload := `{"id":"evt_1","type":"payment_intent.succeeded"}`
+	req := httptest.NewRequest(http.MethodPost, "/bookingService"+StripeWebhookPattern, strings.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Stripe-Signature", "t=1,v1=abc")
+	rec := httptest.NewRecorder()
+	f.gateway.ServeHTTP(rec, req)
+
+	// No token: Stripe signs the body instead
+	if rec.Code != http.StatusTeapot {
+		t.Fatalf("status = %d, want the backend's 418", rec.Code)
+	}
+	got := f.booking.last()
+	if got.URL.Path != StripeWebhookPattern || got.Header.Get("Stripe-Signature") != "t=1,v1=abc" {
+		t.Fatalf("backend got %s with Stripe-Signature %q", got.URL.Path, got.Header.Get("Stripe-Signature"))
+	}
+	// The signature covers the exact bytes, so they must arrive unchanged
+	f.booking.mu.Lock()
+	body := string(f.booking.bodies[len(f.booking.bodies)-1])
+	f.booking.mu.Unlock()
+	if body != payload {
+		t.Fatalf("backend got body %q, want %q", body, payload)
+	}
+}
+
+func TestPaymentRoutesNeedASignedInUser(t *testing.T) {
+	f := newFixture(t)
+	for _, path := range []string{"/bookingService/api/v1/booking/11/payment", "/bookingService/api/v1/booking/11/payment/sync"} {
+		if code := f.send(http.MethodPost, path, ""); code != http.StatusUnauthorized {
+			t.Errorf("POST %s without a token: status %d, want 401", path, code)
+		}
+		if code := f.send(http.MethodPost, path, f.userToken); code != http.StatusTeapot {
+			t.Errorf("POST %s as a user: status %d, want the backend's 418", path, code)
+		}
+	}
+}
+
 func TestPublicRouteStillChecksASentToken(t *testing.T) {
 	f := newFixture(t)
 	if code := f.send(http.MethodGet, "/hotelService/api/v1/hotels/search", "not-a-token"); code != http.StatusUnauthorized {
@@ -327,7 +369,9 @@ func TestOnlyReadsArePublic(t *testing.T) {
 			if !slices.Contains(rt.Roles, Guest) {
 				continue
 			}
-			readOnly := rt.Method == http.MethodGet || rt.Pattern == "/api/v1/rooms/available"
+			// The Stripe webhook is signed instead (see TestStripeWebhookReachesBookingServiceUntouched)
+			readOnly := rt.Method == http.MethodGet || rt.Pattern == "/api/v1/rooms/available" ||
+				rt.Pattern == StripeWebhookPattern
 			if !readOnly {
 				t.Errorf("%s %s%s is public but changes data", rt.Method, svc.Prefix, rt.Pattern)
 			}
