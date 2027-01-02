@@ -76,15 +76,15 @@ export async function getHotelReviews(hotelId: number): Promise<Review[]> {
   return data ?? [];
 }
 
-export async function getAvailableNights(
-  input: { roomCategoryId: number; checkInDate: string; checkOutDate: string },
-  forwardedFor?: string | null,
-): Promise<RoomNight[]> {
+export async function getAvailableNights(input: {
+  roomCategoryId: number;
+  checkInDate: string;
+  checkOutDate: string;
+}): Promise<RoomNight[]> {
   const { data } = await gateway("/hotelService/api/v1/rooms/available", {
     method: "POST",
     body: input,
     schema: z.array(roomNightSchema),
-    forwardedFor,
   });
   return data;
 }

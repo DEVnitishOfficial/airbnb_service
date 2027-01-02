@@ -44,11 +44,13 @@ export function RoomPicker({ rooms, initialStay, guests, signedIn }: Props) {
 
   const nights = checkIn && checkOut ? nightsBetween(checkIn, checkOut) : 0;
   const dateError =
-    checkIn && checkOut && nights < 1
-      ? "Check-out must be after check-in."
-      : nights > MAX_NIGHTS
-        ? `Stays can be up to ${MAX_NIGHTS} nights.`
-        : null;
+    checkIn && todayDay && checkIn < todayDay
+      ? "Check-in can't be in the past."
+      : checkIn && checkOut && nights < 1
+        ? "Check-out must be after check-in."
+        : nights > MAX_NIGHTS
+          ? `Stays can be up to ${MAX_NIGHTS} nights.`
+          : null;
   const stay = checkIn && checkOut && !dateError ? { checkIn, checkOut } : null;
 
   function updateUrl(next: { checkIn: string; checkOut: string }) {

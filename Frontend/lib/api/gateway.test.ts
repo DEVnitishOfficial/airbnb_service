@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
+// The request this server is answering, as next/headers gives it
+const incoming = vi.hoisted(() => new Headers());
+vi.mock("next/headers", () => ({ headers: async () => incoming }));
 
 const { gateway } = await import("./gateway");
 const { ApiError } = await import("./errors");
@@ -25,6 +28,7 @@ afterEach(() => {
 
 describe("gateway", () => {
   it("returns validated data and meta, and sends the token and visitor address", async () => {
+    incoming.set("x-forwarded-for", "203.0.113.7");
     fetchMock.mockResolvedValue(
       reply(200, {
         success: true,
@@ -35,7 +39,6 @@ describe("gateway", () => {
     const result = await gateway("/things", {
       schema: z.array(z.object({ id: z.coerce.number() })),
       token: "jwt",
-      forwardedFor: "203.0.113.7",
     });
 
     expect(result).toEqual({

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { SignInForm } from "@/components/auth/sign-in-form";
-import { Skeleton } from "@/components/ui/misc";
+import { Alert, Skeleton } from "@/components/ui/misc";
 import { safeNext } from "@/lib/safe-redirect";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -18,6 +18,15 @@ export default function SignInPage({ searchParams }: PageProps<"/signin">) {
 }
 
 async function Form({ searchParams }: { searchParams: PageProps<"/signin">["searchParams"] }) {
-  const { next } = await searchParams;
-  return <SignInForm next={safeNext(Array.isArray(next) ? next[0] : next)} />;
+  const { next, created } = await searchParams;
+  return (
+    <>
+      {created === "1" ? (
+        <Alert tone="success" role="status" title="Your account is ready" className="mb-5">
+          Sign in with the email and password you just chose.
+        </Alert>
+      ) : null}
+      <SignInForm next={safeNext(Array.isArray(next) ? next[0] : next)} />
+    </>
+  );
 }

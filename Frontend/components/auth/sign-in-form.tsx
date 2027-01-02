@@ -40,9 +40,12 @@ export function SignInForm({ next }: { next: string }) {
     } catch (error) {
       if (!isApiError(error)) throw error;
       if (error.code === "UNAUTHORIZED") {
-        setError("password", {
-          message: "That email and password don't match. Check both and try again.",
-        });
+        // Focus moves to the field, so a screen reader reads the message with it
+        setError(
+          "password",
+          { message: "That email and password don't match. Check both and try again." },
+          { shouldFocus: true },
+        );
       } else if (error.code === "RATE_LIMITED") {
         startWait(error.retryAfter ?? 60);
       } else if (error.code === "VALIDATION_FAILED" || error.code === "BAD_REQUEST") {

@@ -4,6 +4,7 @@ import { Globe } from "lucide-react";
 import { ButtonLink, buttonClasses } from "@/components/ui/button";
 import { LogoMark, Skeleton } from "@/components/ui/misc";
 import { cn } from "@/lib/cn";
+import type { User } from "@/lib/api/schemas";
 import { getViewer } from "@/lib/session";
 
 // The site header. On a photo (the home hero) it is transparent with white
@@ -48,7 +49,24 @@ export function SiteHeader({ overPhoto = false }: { overPhoto?: boolean }) {
 }
 
 async function AccountActions({ overPhoto }: { overPhoto: boolean }) {
-  const viewer = await getViewer();
+  let viewer: User | null;
+  try {
+    viewer = await getViewer();
+  } catch {
+    // The account lookup failed (rate limit, gateway down), but the page's own
+    // content may be fine: say so here, and keep a way to sign out
+    return (
+      <div className="flex items-center gap-2">
+        <span
+          className={cn("text-sm", overPhoto ? "text-fg-inverse" : "text-fg-secondary")}
+          role="status"
+        >
+          Account unavailable
+        </span>
+        <SignOutButton overPhoto={overPhoto} />
+      </div>
+    );
+  }
   if (!viewer) {
     return (
       <>
@@ -83,14 +101,20 @@ async function AccountActions({ overPhoto }: { overPhoto: boolean }) {
         </span>
         {viewer.username}
       </span>
-      <form action="/api/auth/signout" method="post">
-        <button
-          type="submit"
-          className={buttonClasses({ variant: overPhoto ? "ghost-inverse" : "ghost", size: "sm" })}
-        >
-          Sign out
-        </button>
-      </form>
+      <SignOutButton overPhoto={overPhoto} />
     </div>
+  );
+}
+
+function SignOutButton({ overPhoto }: { overPhoto: boolean }) {
+  return (
+    <form action="/api/auth/signout" method="post">
+      <button
+        type="submit"
+        className={buttonClasses({ variant: overPhoto ? "ghost-inverse" : "ghost", size: "sm" })}
+      >
+        Sign out
+      </button>
+    </form>
   );
 }

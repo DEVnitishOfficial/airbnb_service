@@ -41,12 +41,26 @@ export function stayNights(checkIn: string, checkOut: string): string[] {
 export type Stay = { checkIn: string; checkOut: string };
 
 /**
- * A valid stay from untrusted input (the URL), or null. Check-in is today or
- * later, and the stay is 1 to MAX_NIGHTS nights.
+ * The earliest check-in the server accepts: yesterday in UTC. The server can't
+ * know the visitor's time zone, and no zone's today is more than a day behind
+ * UTC's, so a visitor in Los Angeles can still book their own today after 00:00
+ * UTC. The browser checks against the visitor's own today.
  */
-export function parseStay(checkIn: unknown, checkOut: unknown, now = new Date()): Stay | null {
+export function earliestCheckIn(now = new Date()): string {
+  return addDays(now.toISOString().slice(0, 10), -1);
+}
+
+/**
+ * A valid stay from untrusted input (the URL), or null. Check-in is on or
+ * after `earliest`, and the stay is 1 to MAX_NIGHTS nights.
+ */
+export function parseStay(
+  checkIn: unknown,
+  checkOut: unknown,
+  earliest = earliestCheckIn(),
+): Stay | null {
   if (!isIsoDay(checkIn) || !isIsoDay(checkOut)) return null;
-  if (checkIn < today(now)) return null;
+  if (checkIn < earliest) return null;
   const nights = nightsBetween(checkIn, checkOut);
   if (nights < 1 || nights > MAX_NIGHTS) return null;
   return { checkIn, checkOut };

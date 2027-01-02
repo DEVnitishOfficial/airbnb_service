@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const push = vi.fn();
@@ -34,6 +34,32 @@ describe("SearchBar", () => {
 
     expect(push).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("Add both dates, or leave both empty.");
+  });
+
+  it("refuses a check-in before today", async () => {
+    const user = userEvent.setup();
+    render(<SearchBar />);
+    useSearchDraft.getState().set({ checkIn: "2020-05-10", checkOut: "2020-05-12" });
+
+    await user.click(screen.getByRole("button", { name: "Search" }));
+
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Check-in can't be in the past.");
+  });
+
+  it("follows the URL on the results page, also when it changes", async () => {
+    useSearchDraft.getState().set({ where: "Lisbon", checkIn: "2030-05-10", guests: 4 });
+    const { rerender } = render(<SearchBar initial={{ where: "Brighton" }} />);
+
+    // Fields the URL leaves out are cleared, not kept from the old draft
+    await waitFor(() => expect(screen.getByLabelText("Where")).toHaveValue("Brighton"));
+    expect(screen.getByLabelText("Check in")).toHaveValue("");
+    expect(screen.getByLabelText("Guests")).toHaveValue("2");
+
+    // Back to an earlier search while the bar stays mounted
+    rerender(<SearchBar initial={{ where: "Porto", guests: 3 }} />);
+    await waitFor(() => expect(screen.getByLabelText("Where")).toHaveValue("Porto"));
+    expect(screen.getByLabelText("Guests")).toHaveValue("3");
   });
 
   it("labels every field for assistive technology", () => {

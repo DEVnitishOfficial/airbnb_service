@@ -31,15 +31,26 @@ export function SignUpForm({ next }: { next: string }) {
   async function onSubmit(values: SignUpInput) {
     setFormError(null);
     try {
-      await postJson("/api/auth/signup", values);
+      const result = await postJson<{ signedIn: boolean }>("/api/auth/signup", values);
+      if (!result.signedIn) {
+        // The account exists; only the automatic sign-in failed. Signing up
+        // again would say the email is taken, so send them to sign in.
+        const query = new URLSearchParams({ created: "1" });
+        if (next !== "/") query.set("next", next);
+        router.replace(`/signin?${query}`);
+        return;
+      }
       router.replace(next);
       router.refresh();
     } catch (error) {
       if (!isApiError(error)) throw error;
       if (error.code === "CONFLICT") {
-        setError("email", {
-          message: "An account with this email already exists. Sign in instead.",
-        });
+        // Focus moves to the field, so a screen reader reads the message with it
+        setError(
+          "email",
+          { message: "An account with this email already exists. Sign in instead." },
+          { shouldFocus: true },
+        );
       } else if (error.code === "RATE_LIMITED") {
         startWait(error.retryAfter ?? 60);
       } else if (error.code === "VALIDATION_FAILED" || error.code === "BAD_REQUEST") {

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { addDays, MAX_NIGHTS, nightsBetween } from "@/lib/dates";
 import { useToday } from "@/lib/use-today";
 import { cn } from "@/lib/cn";
-import { searchHref, useSearchDraft, type SearchDraft } from "@/stores/search-draft";
+import { draftFrom, searchHref, useSearchDraft, type SearchDraft } from "@/stores/search-draft";
 
 // The search bar: where, check in, check out, guests. Submitting goes to
 // /search with the fields in the URL. Native date inputs give every browser
@@ -27,16 +27,15 @@ export function SearchBar({ initial, className, compact = false }: Props) {
   };
   const [error, setError] = useState<string | null>(null);
 
-  // Rehydrate the tab's draft, then let an explicit search (the URL) win
+  // Without a submitted search (the home page), pick up the tab's draft. On the
+  // results page the URL is the search: every field follows it, also when Back
+  // or a filter link changes the URL while this bar stays mounted.
+  const urlSearch = initial ? JSON.stringify(draftFrom(initial)) : null;
   useEffect(() => {
     void Promise.resolve(useSearchDraft.persist.rehydrate()).then(() => {
-      if (initial)
-        useSearchDraft
-          .getState()
-          .set(Object.fromEntries(Object.entries(initial).filter(([, v]) => v)));
+      if (urlSearch) useSearchDraft.getState().set(JSON.parse(urlSearch) as SearchDraft);
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
-  }, []);
+  }, [urlSearch]);
 
   const minCheckIn = useToday() || undefined;
   const minCheckOut = draft.checkIn
@@ -47,6 +46,9 @@ export function SearchBar({ initial, className, compact = false }: Props) {
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if (draft.checkIn && minCheckIn && draft.checkIn < minCheckIn) {
+      return setError("Check-in can't be in the past.");
+    }
     if (draft.checkIn && draft.checkOut) {
       const nights = nightsBetween(draft.checkIn, draft.checkOut);
       if (nights < 1) return setError("Check-out must be after check-in.");

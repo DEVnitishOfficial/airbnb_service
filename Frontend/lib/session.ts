@@ -1,7 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { SECURE_COOKIES, SESSION_COOKIE } from "@/lib/config";
 import { gateway } from "@/lib/api/gateway";
 import { isApiError } from "@/lib/api/errors";
@@ -53,9 +53,3 @@ export const getViewer = cache(async (): Promise<User | null> => {
     throw error;
   }
 });
-
-/** The visitor's address chain, passed to the gateway for per-visitor rate limits. */
-export async function forwardedFor(): Promise<string | null> {
-  const h = await headers();
-  return h.get("x-forwarded-for") ?? h.get("x-real-ip");
-}

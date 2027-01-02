@@ -1,5 +1,6 @@
 import "server-only";
 
+import { headers as requestHeaders } from "next/headers";
 import { connection } from "next/server";
 import type { z } from "zod";
 import { GATEWAY_TIMEOUT_MS, GATEWAY_URL } from "@/lib/config";
@@ -13,8 +14,6 @@ type GatewayOptions<S extends z.ZodType> = {
   token?: string;
   /** Validates `data`; a response that does not match is an error, not a crash later */
   schema: S;
-  /** The browser's address chain, so the gateway rate-limits each visitor, not this server */
-  forwardedFor?: string | null;
   signal?: AbortSignal;
 };
 
@@ -29,7 +28,7 @@ export type PageMeta = { page: number; limit: number; total: number; totalPages:
  */
 export async function gateway<S extends z.ZodType>(
   path: string,
-  { method = "GET", body, token, schema, forwardedFor, signal }: GatewayOptions<S>,
+  { method = "GET", body, token, schema, signal }: GatewayOptions<S>,
 ): Promise<GatewayResult<z.infer<S>>> {
   // Gateway data is per request: this stops prerendering here (the caller is
   // inside a <Suspense> boundary) and allows the random correlation id.
@@ -41,7 +40,11 @@ export async function gateway<S extends z.ZodType>(
   };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (forwardedFor) headers["X-Forwarded-For"] = forwardedFor;
+  // Every call is made for a visitor: pass their address on, so the gateway
+  // rate-limits each visitor rather than this server (it trusts the header
+  // only from the web app's network)
+  const visitor = await visitorAddress();
+  if (visitor) headers["X-Forwarded-For"] = visitor;
 
   let response: Response;
   try {
@@ -83,4 +86,10 @@ export async function gateway<S extends z.ZodType>(
     });
   }
   return { data: parsed.data, meta: envelope.meta };
+}
+
+/** The visitor's address chain as it reached this server. */
+async function visitorAddress(): Promise<string | null> {
+  const incoming = await requestHeaders();
+  return incoming.get("x-forwarded-for") ?? incoming.get("x-real-ip");
 }

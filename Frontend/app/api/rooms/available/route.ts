@@ -4,7 +4,6 @@ import { getAvailableNights } from "@/lib/api/hotels";
 import { parseStay } from "@/lib/dates";
 import { ApiError } from "@/lib/api/errors";
 import { errorResponse, readBody } from "@/lib/route";
-import { forwardedFor } from "@/lib/session";
 
 const inputSchema = z.object({
   roomCategoryId: z.number().int().positive(),
@@ -20,7 +19,7 @@ export async function POST(request: Request) {
     if (!parseStay(input.checkInDate, input.checkOutDate)) {
       throw new ApiError(400, "VALIDATION_FAILED", "Choose a stay of 1 to 30 nights from today.");
     }
-    const nights = await getAvailableNights(input, await forwardedFor());
+    const nights = await getAvailableNights(input);
     return NextResponse.json({ success: true, message: "Available nights", data: nights });
   } catch (error) {
     return errorResponse(error);

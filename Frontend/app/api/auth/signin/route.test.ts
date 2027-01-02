@@ -4,7 +4,7 @@ import { ApiError } from "@/lib/api/errors";
 const gateway = vi.fn();
 const setSession = vi.fn();
 vi.mock("@/lib/api/gateway", () => ({ gateway }));
-vi.mock("@/lib/session", () => ({ setSession, forwardedFor: async () => "203.0.113.7" }));
+vi.mock("@/lib/session", () => ({ setSession }));
 
 const { POST } = await import("./route");
 
@@ -41,10 +41,9 @@ describe("POST /api/auth/signin", () => {
     expect(setSession).toHaveBeenCalledWith("header.payload.signature");
     expect(JSON.stringify(body)).not.toContain("header.payload.signature");
     expect(body.data).toEqual({ id: 7, username: "ann", email: "ann@example.com" });
-    // The email is normalised, and the visitor's address reaches the gateway for rate limiting
+    // The email is normalised before it reaches the gateway
     expect(gateway.mock.calls[0][1]).toMatchObject({
       body: { email: "ann@example.com", password: "correct horse" },
-      forwardedFor: "203.0.113.7",
     });
   });
 

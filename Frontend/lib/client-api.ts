@@ -20,12 +20,25 @@ export async function postJson<T>(url: string, body: unknown, signal?: AbortSign
       "You seem to be offline. Check your connection and try again.",
     );
   }
-  const payload: unknown = await response.json().catch(() => undefined);
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch (error) {
+    if ((error as Error)?.name === "AbortError") throw error;
+    payload = undefined; // the connection dropped mid-body, or it wasn't JSON
+  }
   if (!response.ok) {
     const retryAfter = Number(response.headers.get("Retry-After"));
     throw toApiError(response.status, payload, {
       retryAfter: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
     });
+  }
+  if (typeof payload !== "object" || payload === null || !("data" in payload)) {
+    throw new ApiError(
+      0,
+      "UNAVAILABLE",
+      "We lost the connection before the answer arrived. Try again.",
+    );
   }
   return (payload as { data: T }).data;
 }

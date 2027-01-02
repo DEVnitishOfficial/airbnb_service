@@ -19,6 +19,16 @@ type SearchDraftStore = SearchDraft & {
 
 const empty: SearchDraft = { where: "", checkIn: "", checkOut: "", guests: 2 };
 
+/** A whole draft from a submitted search: a field the URL leaves out is empty. */
+export function draftFrom(search: Partial<SearchDraft>): SearchDraft {
+  return {
+    where: search.where ?? empty.where,
+    checkIn: search.checkIn ?? empty.checkIn,
+    checkOut: search.checkOut ?? empty.checkOut,
+    guests: search.guests ?? empty.guests,
+  };
+}
+
 export const useSearchDraft = create<SearchDraftStore>()(
   persist(
     (set) => ({
