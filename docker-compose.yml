@@ -225,6 +225,10 @@ services:
       REDIS_SERVER_URL: redis://redis:6379
       HOTEL_SERVICE_URL: http://hotel-service:3001
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+      # Card payments; unset, guests pay at the property
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      PAYMENT_CURRENCY: ${PAYMENT_CURRENCY:-gbp}
     depends_on:
       booking-migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -287,6 +291,8 @@ services:
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3100}:3100"
     environment:
       GATEWAY_URL: http://gateway:3000
+      # Read at runtime and handed to Stripe.js; unset, checkout offers pay at the property
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
     depends_on:
       gateway: { condition: service_healthy }
     # Only the gateway is reachable from here: no databases, no other services

@@ -5,6 +5,8 @@ const prisma = vi.hoisted(() => ({
 }));
 vi.mock("../prisma/client", () => ({ default: prisma }));
 vi.mock("axios", () => ({ default: { post: vi.fn() } }));
+const payments = vi.hoisted(() => ({ settlePaymentForClosedBooking: vi.fn() }));
+vi.mock("./payment.service", () => payments);
 vi.mock("../config", () => ({
   serverConfig: {
     INTERNAL_SERVICE_TOKEN: "internal-token-for-tests",
@@ -59,6 +61,7 @@ describe("toTripView", () => {
       bookingAmount: 550050,
       status: "CONFIRMED",
     });
+    expect(view.payment).toBeNull();
     expect(view).not.toHaveProperty("contactEmail");
     expect(view).not.toHaveProperty("userId");
   });
@@ -83,6 +86,13 @@ describe("toTripView", () => {
     const view = toTripView(row({ status: "PENDING", idempotencyKey: null }), now, true);
     expect(view.status).toBe("FAILED");
     expect(view).not.toHaveProperty("idempotencyKey");
+  });
+});
+
+describe("toTripView payment", () => {
+  it("shows the card payment's state, and nothing of Stripe", () => {
+    const payment = { status: "SUCCEEDED", amount: 550050, currency: "gbp" };
+    expect(toTripView(row({ payment }), now).payment).toEqual(payment);
   });
 });
 
@@ -136,6 +146,8 @@ describe("cancelTripService", () => {
       where: { id: 11, status: "CANCELLED", releaseAt: null },
       data: { releaseAt: expect.any(Date) },
     });
+    // Its card payment is cancelled, or refunded if already taken
+    expect(payments.settlePaymentForClosedBooking).toHaveBeenCalledWith(11);
   });
 
   it("still cancels when the release fails, leaving it for the cleanup job", async () => {
@@ -165,5 +177,6 @@ describe("cancelTripService", () => {
       message: expect.stringMatching(message),
     });
     expect(axios.post).not.toHaveBeenCalled();
+    expect(payments.settlePaymentForClosedBooking).not.toHaveBeenCalled();
   });
 });

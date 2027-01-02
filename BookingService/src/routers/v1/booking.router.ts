@@ -7,6 +7,8 @@ import {
   createBookingHandler,
   getTripHandler,
   listTripsHandler,
+  startPaymentHandler,
+  syncPaymentHandler,
 } from "../../controller/booking.controller";
 import { requireGatewayUser } from "../../middlewares/gatewayUser.middleware";
 
@@ -21,5 +23,8 @@ bookingRouter.post("/confirm/:idempotencyKey", confirmBookingHandler);
 bookingRouter.get("/", listTripsHandler);
 bookingRouter.get("/:id", getTripHandler);
 bookingRouter.post("/:id/cancel", cancelTripHandler);
+// Card payment for a hold: start (or resume) it, and check it after paying
+bookingRouter.post("/:id/payment", startPaymentHandler);
+bookingRouter.post("/:id/payment/sync", syncPaymentHandler);
 
 export default bookingRouter;

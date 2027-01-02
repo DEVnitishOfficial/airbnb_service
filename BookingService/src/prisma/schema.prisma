@@ -32,6 +32,7 @@ model Booking{
   totalGuests       Int
   contactEmail      String?           @db.VarChar(254) // the signed-in user's email (from the gateway); status mails go here
   reviewReminderAt  DateTime?         // when the cron claimed this confirmed booking's review reminder; set once, so it is sent at most once
+  payment           Payment?          // the card payment for this booking, when payments are on
   idempotencyKey    IdempotencyKey? // idempotencyKey is a virtual field that references the IdempotencyKey model, that's why it will not appear in the database.
   // Here idempotency key references the IdempotencyKey model which will provide a unique key for each booking request to ensure idempotency.
 
@@ -50,6 +51,35 @@ model IdempotencyKey {
 
   @@map("idempotency_keys")
 }
+// A booking's card payment, one per booking. The Stripe PaymentIntent is reused
+// for retries (a declined card, a closed tab), so a booking is never charged twice.
+model Payment {
+  id          Int           @id @default(autoincrement())
+  bookingId   Int           @unique
+  booking     Booking       @relation(fields: [bookingId], references: [id])
+  intentId    String        @unique @db.VarChar(255) // Stripe PaymentIntent id (pi_...)
+  amount      Int           // minor units, the booking's amount when the payment started
+  currency    String        @db.VarChar(3) // ISO 4217, lower case, as Stripe writes it
+  status      PaymentStatus @default(PENDING)
+  refundId    String?       @db.VarChar(255) // Stripe refund id (re_...), once refunded
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@map("payments")
+}
+
+// PENDING: started, not paid yet. SUCCEEDED: the card was charged.
+// CANCELED: the PaymentIntent was cancelled, so it can never charge.
+// REFUND_PENDING: owed back to the guest; the cleanup job retries until
+// Stripe accepts the refund. REFUNDED: Stripe accepted it.
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  CANCELED
+  REFUND_PENDING
+  REFUNDED
+}
+
 enum BookingStatus{
   PENDING
   CONFIRMED

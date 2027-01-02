@@ -37,6 +37,9 @@ runner shows what passed.
 
 ## Notes
 
+- **Card payments:** run the collection with Stripe off (the default). With
+  Stripe on, a booking is confirmed by paying for it, so "Confirm" answers 409
+  by design; pay through the web app instead (see `Frontend/README.md`).
 - **Dates:** `checkIn` / `checkOut` default to 14–16 days from today. Set them
   in the environment to try other dates.
 - **Tracing:** every request sends a fresh `X-Correlation-ID` and logs it in

@@ -9,6 +9,13 @@ import { trackRuns } from "../utils/shutdown";
 import { sendBookingEmail } from "../services/bookingEmails";
 import logger, { errorField } from "../config/logger.config";
 import { RELEASE_TIMEOUT_MS, releaseCancelledRooms } from "../services/trips.service";
+import {
+  applySucceededIntent,
+  cancelOpenPayment,
+  PAYMENT_GRACE_MS,
+  settlePaymentForClosedBooking,
+} from "../services/payment.service";
+import { paymentsEnabled, stripe } from "../payments/stripe.client";
 
 // How many expired bookings one run tries to free; the rest wait for the next minute
 export const RELEASE_BATCH_SIZE = 100;
@@ -72,14 +79,22 @@ export async function sendReviewReminders(now: Date = new Date()) {
  *   idempotent (it clears rooms held by this booking id), so a retry is safe.
  */
 export async function releaseExpiredBookings(now: Date = new Date()) {
-  // 1. Expire, but only bookings that are still PENDING and past their expiry
+  // 1. Expire, but only bookings that are still PENDING and past their expiry,
+  //    and have no card payment that could still succeed (step 1b handles those)
   const { count: expired } = await prisma.booking.updateMany({
-    where: { status: "PENDING", expiredAt: { lt: now } },
+    where: {
+      status: "PENDING",
+      expiredAt: { lt: now },
+      OR: [{ payment: { is: null } }, { payment: { status: { notIn: OPEN_PAYMENTS } } }],
+    },
     data: { status: "EXPIRED" },
   });
   if (expired > 0) {
     logger.info(`Expired ${expired} unconfirmed booking(s).`);
   }
+
+  // 1b. Holds with a card payment, a grace period past their expiry
+  await settleLapsedPaidHolds(now);
 
   // 2. Free the rooms of expired bookings not yet released, including ones a
   //    previous run failed to release
@@ -122,6 +137,70 @@ export async function releaseExpiredBookings(now: Date = new Date()) {
   });
   for (const booking of cancelled) {
     await releaseCancelledRooms(booking.id);
+  }
+
+  // 4. Cancel or refund the payments of bookings that aren't going ahead, where
+  //    that failed at the time (Stripe unreachable, a payment still processing)
+  const unsettled = await prisma.payment.findMany({
+    where: {
+      status: { in: [...OPEN_PAYMENTS, "REFUND_PENDING"] },
+      booking: { status: { in: ["CANCELLED", "EXPIRED"] } },
+    },
+    select: { bookingId: true },
+    orderBy: { id: "asc" },
+    take: RELEASE_BATCH_SIZE,
+  });
+  if (unsettled.length > 0 && !paymentsEnabled()) {
+    logger.error(`${unsettled.length} payment(s) to settle, but Stripe is not configured`);
+    return;
+  }
+  for (const { bookingId } of unsettled) {
+    await settlePaymentForClosedBooking(bookingId);
+  }
+}
+
+// Payments that may still take, or have taken, the guest's money
+const OPEN_PAYMENTS: ("PENDING" | "SUCCEEDED")[] = ["PENDING", "SUCCEEDED"];
+
+/**
+ * A hold with a card payment is expired only once its payment can never
+ * charge: the PaymentIntent is cancelled first. If Stripe says it already
+ * succeeded, the booking is confirmed instead (its rooms were never released).
+ * A payment still processing is looked at again on the next run.
+ */
+async function settleLapsedPaidHolds(now: Date) {
+  const lapsed = await prisma.booking.findMany({
+    where: {
+      status: "PENDING",
+      expiredAt: { lt: new Date(now.getTime() - PAYMENT_GRACE_MS) },
+      payment: { status: { in: OPEN_PAYMENTS } },
+    },
+    select: { id: true, payment: { select: { id: true, intentId: true, status: true } } },
+    orderBy: { id: "asc" },
+    take: RELEASE_BATCH_SIZE,
+  });
+  if (lapsed.length > 0 && !paymentsEnabled()) {
+    logger.error(`${lapsed.length} paid hold(s) lapsed, but Stripe is not configured`);
+    return;
+  }
+  for (const booking of lapsed) {
+    const payment = booking.payment!;
+    try {
+      if (payment.status === "SUCCEEDED") {
+        // Paid, but the confirmation didn't finish: finish it
+        await applySucceededIntent(await stripe().paymentIntents.retrieve(payment.intentId));
+      } else if (await cancelOpenPayment(payment)) {
+        await prisma.booking.updateMany({
+          where: { id: booking.id, status: "PENDING" },
+          data: { status: "EXPIRED" },
+        });
+      }
+    } catch (error) {
+      logger.error("Settling a lapsed paid hold failed, will retry", {
+        bookingId: booking.id,
+        ...errorField(error),
+      });
+    }
   }
 }
 

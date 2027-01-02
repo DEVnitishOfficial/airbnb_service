@@ -3,7 +3,13 @@ import "server-only";
 import { z } from "zod";
 import { gateway, type PageMeta } from "./gateway";
 import { isApiError } from "./errors";
-import { heldBookingSchema, tripSchema, type Trip } from "./schemas";
+import {
+  heldBookingSchema,
+  paymentStartSchema,
+  tripSchema,
+  type PaymentStart,
+  type Trip,
+} from "./schemas";
 
 // The signed-in guest's bookings. Every call carries their session token;
 // BookingService scopes each one to that user.
@@ -67,6 +73,26 @@ export async function confirmBooking(token: string, idempotencyKey: string) {
 
 export async function cancelTrip(token: string, id: number): Promise<Trip> {
   const { data } = await gateway(`/bookingService/api/v1/booking/${id}/cancel`, {
+    method: "POST",
+    token,
+    schema: tripSchema,
+  });
+  return data;
+}
+
+/** Starts (or resumes) the card payment for a hold: one per booking, so a retry never charges twice. */
+export async function startPayment(token: string, id: number): Promise<PaymentStart> {
+  const { data } = await gateway(`/bookingService/api/v1/booking/${id}/payment`, {
+    method: "POST",
+    token,
+    schema: paymentStartSchema,
+  });
+  return data;
+}
+
+/** Brings the booking up to date with Stripe (after paying) and answers with it. */
+export async function syncPayment(token: string, id: number): Promise<Trip> {
+  const { data } = await gateway(`/bookingService/api/v1/booking/${id}/payment/sync`, {
     method: "POST",
     token,
     schema: tripSchema,

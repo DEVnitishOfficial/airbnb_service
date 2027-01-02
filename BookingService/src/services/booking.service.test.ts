@@ -23,6 +23,8 @@ vi.mock("../api/hotel.api", () => ({
   getAvailableRooms: vi.fn(),
   updateBookingIdToRoom: vi.fn(),
 }));
+const stripeClient = vi.hoisted(() => ({ paymentsEnabled: vi.fn(() => false) }));
+vi.mock("../payments/stripe.client", () => stripeClient);
 const lock = { release: vi.fn(async () => ({})) };
 vi.mock("../config/redis.config", () => ({ redlock: { acquire: vi.fn(async () => lock) } }));
 vi.mock("../config", () => ({
@@ -71,6 +73,17 @@ describe("confirmBookingService", () => {
     expect(finalizeIdempotencyKey).toHaveBeenCalledWith(tx, key);
     expect(axios.post).not.toHaveBeenCalled();
     expect(sendBookingEmail).toHaveBeenCalledWith("confirmed", { id: 11, status: "CONFIRMED" });
+  });
+
+  it("refuses to confirm by key alone while card payment is on", async () => {
+    stripeClient.paymentsEnabled.mockReturnValueOnce(true);
+
+    await expect(confirmBookingService(key, "7")).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringMatching(/by card/),
+    });
+    expect(confirmPendingBooking).not.toHaveBeenCalled();
+    expect(sendBookingEmail).not.toHaveBeenCalled();
   });
 
   it("mails nothing when the confirmation fails", async () => {

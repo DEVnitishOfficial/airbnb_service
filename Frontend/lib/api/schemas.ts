@@ -88,6 +88,36 @@ export const heldBookingSchema = z.object({
   expiresAt: z.string().nullable(),
 });
 
+export const PAYMENT_STATUSES = [
+  "PENDING",
+  "SUCCEEDED",
+  "CANCELED",
+  "REFUND_PENDING",
+  "REFUNDED",
+] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+/** A booking's card payment */
+export const paymentSchema = z.object({
+  status: z.enum(PAYMENT_STATUSES),
+  /** Minor units */
+  amount: num,
+  currency: z.string(),
+});
+export type Payment = z.infer<typeof paymentSchema>;
+
+/** Starting a card payment: a client secret for Stripe.js, or already paid */
+export const paymentStartSchema = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("open"),
+    clientSecret: z.string().min(1),
+    amount: num,
+    currency: z.string(),
+  }),
+  z.object({ status: z.literal("paid") }),
+]);
+export type PaymentStart = z.infer<typeof paymentStartSchema>;
+
 /** One of the guest's bookings (a trip) */
 export const tripSchema = z.object({
   id,
@@ -101,6 +131,8 @@ export const tripSchema = z.object({
   status: z.enum(BOOKING_STATUSES),
   expiresAt: z.string().nullable(),
   createdAt: z.string(),
+  /** The card payment, when it is paid by card */
+  payment: paymentSchema.nullish().transform((v) => v ?? null),
   /** Only on a live hold: what confirming it takes. Never sent to the browser. */
   idempotencyKey: z.string().optional(),
 });

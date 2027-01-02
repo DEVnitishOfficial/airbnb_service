@@ -1,10 +1,11 @@
 import axios from "axios";
-import { Booking, BookingStatus } from "@prisma/client";
+import { Booking, BookingStatus, PaymentStatus } from "@prisma/client";
 import PrismaClient from "../prisma/client";
 import { hotelUrl } from "../api/hotelUrl";
 import { internalHeaders } from "../api/internalHeaders";
 import { ConflictError, NotFoundError } from "../utils/errors/app.error";
 import logger, { errorField } from "../config/logger.config";
+import { settlePaymentForClosedBooking } from "./payment.service";
 
 // A guest's own bookings: their trips. Every query is scoped to the caller, and
 // another guest's booking answers 404, so ids reveal nothing.
@@ -30,14 +31,22 @@ export type TripView = {
   status: BookingStatus;
   expiresAt: string | null;
   createdAt: string;
+  /** The card payment, when the booking is paid by card */
+  payment: { status: PaymentStatus; amount: number; currency: string } | null;
   idempotencyKey?: string;
 };
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
-type KeyedBooking = Booking & { idempotencyKey: { idemKey: string } | null };
+type KeyedBooking = Booking & {
+  idempotencyKey: { idemKey: string } | null;
+  payment?: { status: PaymentStatus; amount: number; currency: string } | null;
+};
 
-const withKey = { idempotencyKey: { select: { idemKey: true } } } as const;
+const withKey = {
+  idempotencyKey: { select: { idemKey: true } },
+  payment: { select: { status: true, amount: true, currency: true } },
+} as const;
 
 function viewStatus(booking: KeyedBooking, now: Date): BookingStatus {
   if (booking.status !== "PENDING") return booking.status;
@@ -61,6 +70,7 @@ export function toTripView(booking: KeyedBooking, now: Date, revealKey = false):
     status,
     expiresAt: booking.expiredAt ? booking.expiredAt.toISOString() : null,
     createdAt: booking.createdAt.toISOString(),
+    payment: booking.payment ?? null,
     ...(status === "PENDING" && idempotencyKey ? { idempotencyKey } : {}),
   };
 }
@@ -128,6 +138,8 @@ export async function cancelTripService(userId: number, bookingId: number, now: 
     throw await whyNotCancellable(userId, bookingId, now);
   }
   await releaseCancelledRooms(bookingId);
+  // An open card payment is cancelled, money already taken is refunded
+  await settlePaymentForClosedBooking(bookingId);
   return getTripService(userId, bookingId, now);
 }
 
