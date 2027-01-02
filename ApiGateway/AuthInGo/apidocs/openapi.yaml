@@ -453,8 +453,8 @@ paths:
   /bookingService/api/v1/booking:
     post:
       tags: [bookings]
-      summary: Hold rooms for a stay; data has the idempotency key to confirm with
-      description: The booking stays PENDING until confirmed, and expires (freeing the rooms) if it is not confirmed in time.
+      summary: Hold rooms for a stay; data has the idempotency key to confirm with, the amount and when the hold ends
+      description: The booking stays PENDING until confirmed, and expires (freeing the rooms) if it is not confirmed in time. data is { bookingId, idempotencyKey, bookingAmount (minor units), expiresAt }.
       requestBody:
         required: true
         content:
@@ -472,19 +472,46 @@ paths:
         "201": { $ref: "#/components/responses/Ok" }
         "400": { $ref: "#/components/responses/Error" }
         "404": { description: No rooms of that type free for those dates, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
-        "409": { description: Someone else is booking the same rooms right now; try again, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "Someone else is booking the same rooms right now (try again), or you already have a live booking at this hotel for these dates", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    get:
+      tags: [bookings]
+      summary: Your bookings (trips), newest check-in first
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+      responses:
+        "200": { description: "data is a list of bookings; meta has page, limit, total and totalPages", content: { application/json: { schema: { $ref: "#/components/schemas/Success" } } } }
+  /bookingService/api/v1/booking/{id}:
+    get:
+      tags: [bookings]
+      summary: One of your bookings; a PENDING one includes its idempotencyKey to confirm with
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { description: "No such booking, or not yours", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /bookingService/api/v1/booking/{id}/cancel:
+    post:
+      tags: [bookings]
+      summary: Cancel your booking, free of charge, until its check-in day (00:00 UTC); its rooms are released
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { description: "No such booking, or not yours", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "Already cancelled or expired, or the stay has started", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /bookingService/api/v1/booking/confirm/{idempotencyKey}:
     post:
       tags: [bookings]
-      summary: Confirm your pending booking (safe to retry)
+      summary: Confirm your pending booking (safe to retry; a repeat answers with the confirmed booking)
       parameters:
         - { name: idempotencyKey, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { $ref: "#/components/responses/Ok" }
-        "400": { description: Already finalized, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "400": { description: Not a valid idempotency key, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "403": { description: Not your booking, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { $ref: "#/components/responses/Error" }
-        "409": { description: The booking expired before it was confirmed, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: The booking expired or was cancelled before it was confirmed, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /reviewService/reviews:
     get:

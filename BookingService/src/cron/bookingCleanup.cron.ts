@@ -8,6 +8,7 @@ import { internalHeaders } from "../api/internalHeaders";
 import { trackRuns } from "../utils/shutdown";
 import { sendBookingEmail } from "../services/bookingEmails";
 import logger, { errorField } from "../config/logger.config";
+import { releaseCancelledRooms } from "../services/trips.service";
 
 // How many expired bookings one run tries to free; the rest wait for the next minute
 export const RELEASE_BATCH_SIZE = 100;
@@ -109,6 +110,18 @@ export async function releaseExpiredBookings(now: Date = new Date()) {
       // releaseAt stays null, so the next run tries this booking again
       logger.error(`Error releasing booking ${booking.id}, will retry`, errorField(error));
     }
+  }
+
+  // 3. Free the rooms of cancelled bookings whose release failed when the guest
+  //    cancelled. No mail: the guest already saw the cancellation.
+  const cancelled = await prisma.booking.findMany({
+    where: { status: "CANCELLED", releaseAt: null },
+    select: { id: true },
+    orderBy: { id: "asc" },
+    take: RELEASE_BATCH_SIZE,
+  });
+  for (const booking of cancelled) {
+    await releaseCancelledRooms(booking.id);
   }
 }
 

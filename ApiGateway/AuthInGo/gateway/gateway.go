@@ -71,6 +71,10 @@ func DefaultServices(u Upstreams) []Service {
 			Routes: []Route{
 				{http.MethodPost, "/api/v1/booking", anyUser},
 				{http.MethodPost, "/api/v1/booking/confirm/{idempotencyKey}", anyUser},
+				// The caller's own bookings; BookingService scopes them to X-User-ID
+				{http.MethodGet, "/api/v1/booking", anyUser},
+				{http.MethodGet, "/api/v1/booking/{id}", anyUser},
+				{http.MethodPost, "/api/v1/booking/{id}/cancel", anyUser},
 			},
 		},
 		{

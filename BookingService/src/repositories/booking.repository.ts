@@ -77,6 +77,10 @@ export async function confirmPendingBooking(
   return await tx.booking.findUnique({ where: { id: bookingId } });
 }
 
+/**
+ * Cancels a booking that holds no rooms (HotelService rejected its
+ * reservation), so it is marked released and the cleanup job leaves it alone.
+ */
 export async function cancelBooking(bookingId: number) {
   const booking = await PrismaClient.booking.update({
     where: {
@@ -84,6 +88,7 @@ export async function cancelBooking(bookingId: number) {
     },
     data: {
       status: "CANCELLED",
+      releaseAt: new Date(),
     },
   });
   return booking;

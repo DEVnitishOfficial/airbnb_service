@@ -95,14 +95,44 @@ describe("confirmBookingService", () => {
     expect(axios.post).not.toHaveBeenCalled();
   });
 
-  it("rejects a finalized booking with 400 and releases nothing", async () => {
+  it("answers a repeated confirmation with the booking, and mails only once", async () => {
     vi.mocked(getIdemPotencyKeyWithLock).mockResolvedValue({
       ...pendingKey,
       finalized: true,
     } as never);
+    tx.booking.findUnique.mockResolvedValue({ id: 11, status: "CONFIRMED" });
 
-    await expect(confirmBookingService(key, "7")).rejects.toMatchObject({ statusCode: 400 });
+    await expect(confirmBookingService(key, "7")).resolves.toEqual({
+      id: 11,
+      status: "CONFIRMED",
+    });
+    expect(confirmPendingBooking).not.toHaveBeenCalled();
+    expect(sendBookingEmail).not.toHaveBeenCalled();
     expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  it("reports a confirmed booking cancelled since with 409", async () => {
+    vi.mocked(getIdemPotencyKeyWithLock).mockResolvedValue({
+      ...pendingKey,
+      finalized: true,
+    } as never);
+    tx.booking.findUnique.mockResolvedValue({ id: 11, status: "CANCELLED" });
+
+    await expect(confirmBookingService(key, "7")).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringMatching(/cancelled/),
+    });
+  });
+
+  it("checks the owner before answering a repeated confirmation", async () => {
+    vi.mocked(getIdemPotencyKeyWithLock).mockResolvedValue({
+      ...pendingKey,
+      finalized: true,
+    } as never);
+    vi.mocked(checkBookingCreatorAndCurrentUserIsSame).mockResolvedValue(false);
+
+    await expect(confirmBookingService(key, "8")).rejects.toMatchObject({ statusCode: 403 });
+    expect(tx.booking.findUnique).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -265,6 +295,40 @@ describe("createBookingService", () => {
         userId: 7,
       }),
     });
+  });
+
+  it("answers with the hold's price and expiry, so the guest can see the countdown", async () => {
+    const expiredAt = new Date("2027-01-01T10:10:00Z");
+    vi.mocked(createBooking).mockResolvedValueOnce({
+      id: 11,
+      bookingAmount: 550050,
+      expiredAt,
+    } as never);
+
+    const result = await createBookingService({
+      ...input,
+      checkInDate: "2027-01-10" as unknown as Date,
+      checkOutDate: "2027-01-12" as unknown as Date,
+    });
+
+    expect(result).toMatchObject({
+      bookingId: 11,
+      bookingAmount: 550050,
+      expiresAt: "2027-01-01T10:10:00.000Z",
+    });
+  });
+
+  it("refuses a second live booking for the same stay with 409", async () => {
+    vi.mocked(PrismaClient.booking.findFirst).mockResolvedValueOnce({ id: 5 } as never);
+
+    await expect(
+      createBookingService({
+        ...input,
+        checkInDate: "2027-01-10" as unknown as Date,
+        checkOutDate: "2027-01-12" as unknown as Date,
+      }),
+    ).rejects.toMatchObject({ statusCode: 409, message: expect.stringMatching(/trips/) });
+    expect(createBooking).not.toHaveBeenCalled();
   });
 
   it("returns 409 and writes nothing when the room locks are held by another request", async () => {
