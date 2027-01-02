@@ -3,19 +3,57 @@
 The guest web app for the platform, built with Next.js against the design in
 `design/`.
 
-**Status: booking.** Working today:
+**Status: payments.** Working today:
 
 - The home page, hotel search with a rating filter and paging, and the hotel
   page (photos, amenities, rooms with live availability for chosen dates,
   reviews).
 - Sign-up, sign-in and sign-out.
 - Booking: Reserve holds the rooms for 10 minutes, and checkout shows the hold
-  counting down. Confirming books the stay; guests pay at the property.
+  counting down. With Stripe set up, guests pay by card (Stripe's Payment
+  Element, 3-D Secure included) and the payment confirms the booking; without
+  it, confirming books the stay and guests pay at the property.
 - Trips: upcoming, past, and cancelled or expired bookings. Each has a page to
-  finish a hold or cancel, free until the check-in day.
+  finish a hold or cancel, free until the check-in day; a paid stay is refunded
+  to the card.
 
-Online payment, reviews from trips and the admin screens come next; see
+Reviews from trips and the admin screens come next; see
 [Backend gaps](#backend-gaps).
+
+## Card payments (Stripe test mode)
+
+Off by default. To turn them on, add to the root `.env` (see `.env.example`):
+
+```sh
+STRIPE_SECRET_KEY=sk_test_...       # BookingService
+STRIPE_PUBLISHABLE_KEY=pk_test_...  # the web app, handed to Stripe.js at runtime
+STRIPE_WEBHOOK_SECRET=whsec_...     # from the Stripe CLI, below
+```
+
+Forward Stripe's events to the gateway while testing, and copy the `whsec_...`
+it prints:
+
+```sh
+stripe listen --forward-to localhost:3000/bookingService/api/v1/payments/stripe/webhook
+```
+
+Then `docker compose up -d booking-service web`. Pay with `4242 4242 4242 4242`,
+any future date and any CVC; `4000 0025 0000 3155` asks for 3-D Secure. Live
+keys are refused: this is a demo and never takes real money.
+
+How it holds together:
+
+- One PaymentIntent per booking, created with a Stripe idempotency key, so a
+  retry, a declined card or a second tab never charges twice.
+- The booking is confirmed when Stripe says the payment succeeded: by the
+  webhook, or by a check when the guest comes back from paying, whichever is
+  first. Both are conditional updates, so it is confirmed and mailed once.
+- A hold with a payment in progress is expired only after its PaymentIntent is
+  cancelled (5 minutes' grace for a 3-D Secure check). If Stripe says it already
+  succeeded, the booking is confirmed instead.
+- Money never stays with a booking that isn't going ahead: cancelling refunds
+  the card, and a payment that lands on a cancelled or expired booking is
+  refunded. A refund that fails is retried by the cleanup job.
 
 ## Run it
 
@@ -142,12 +180,12 @@ Screens in the design that need API work first:
 
 | Needed for | Gap |
 |---|---|
-| Payment | A payment service (Stripe PaymentIntent and a webhook that confirms the booking) |
 | Password reset | Request and reset endpoints, plus a reset email template |
 | Hotel photos | Upload (a media service with S3 or R2 storage); today only https URLs can be set |
 | Preferences | Save language and currency to the account |
 | Guest details | The lead guest's name, a phone number and requests for the hotel have nowhere to be stored, so checkout doesn't ask for them |
-| Cancellation mail | Cancelling sends no email; NotificationService needs a template for it |
+| Cancellation mail | Cancelling (and its refund) sends no email; NotificationService needs a template for it |
+| Payment history | One payment per booking; partial refunds, receipts and Stripe's refund-failed events aren't handled |
 | Cancellation rules | Every stay cancels free until its check-in day (00:00 UTC); hotels can't set their own policy |
 | Search results | Hotel search returns no city, photo or from-price, so result cards show the address and a placeholder image |
 | Currency | Hotels and rooms have no currency; prices are shown in GBP |
