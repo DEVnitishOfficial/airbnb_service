@@ -86,6 +86,17 @@ type RateLimits struct {
 	// Proxies whose X-Forwarded-For is believed. Empty: the client is always the
 	// direct peer, which is right when the gateway is reached directly.
 	trustedProxies []*net.IPNet
+	// Requests carrying this token come from our own services, not visitors
+	serviceToken string
+}
+
+// ExemptServices lets requests that carry the internal service token through
+// without counting them. They come from our own services on behalf of many
+// visitors (ReviewService looking up reviewers' names for every hotel page),
+// so a per-address limit would make unrelated visitors share one budget.
+// Each visitor's own request is still limited where it enters the system.
+func (l *RateLimits) ExemptServices(token string) {
+	l.serviceToken = token
 }
 
 // NewRateLimits builds the limits; perMinute and authPerMinute must be positive.
@@ -196,6 +207,10 @@ func (l *RateLimits) clientIP(r *http.Request) (string, error) {
 // Middleware rejects a request over the client's limit with 429 and Retry-After.
 func (l *RateLimits) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if fromService(l.serviceToken, r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		ip, err := l.clientIP(r)
 		if err != nil {
 			utils.WriteJSONErrorResponse(w, http.StatusInternalServerError, "Unable to determine client address", err)

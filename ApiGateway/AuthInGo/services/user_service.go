@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // ErrInvalidCredentials is returned for an unknown email and for a wrong
@@ -18,6 +20,10 @@ var ErrInvalidCredentials = errors.New("invalid email or password")
 
 // ErrEmailTaken means the email already has an account.
 var ErrEmailTaken = db.ErrEmailTaken
+
+// ErrPasswordTooLong means the password is over bcrypt's 72-byte limit. The
+// limit is bytes, not characters: 40 accented letters are already 80 bytes.
+var ErrPasswordTooLong = bcrypt.ErrPasswordTooLong
 
 // A bcrypt hash of a random value, compared against when the email is unknown,
 // so that answer takes as long as a wrong password and timing gives nothing away.

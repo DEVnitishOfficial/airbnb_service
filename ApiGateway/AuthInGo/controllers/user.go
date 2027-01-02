@@ -110,6 +110,10 @@ func (uc *UserController) CreateUser(w http.ResponseWriter, r *http.Request) {
 		utils.WriteJSONErrorResponse(w, http.StatusConflict, "Failed to create user", err)
 		return
 	}
+	if errors.Is(err, services.ErrPasswordTooLong) {
+		utils.WriteJSONErrorResponse(w, http.StatusBadRequest, "Failed to create user", errors.New("password must be at most 72 bytes"))
+		return
+	}
 	if err != nil {
 		// Database details stay in the logs, not in the response
 		slog.ErrorContext(r.Context(), "Failed to create user", "err", err)

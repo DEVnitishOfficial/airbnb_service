@@ -109,3 +109,30 @@ func TestRateLimitConfigRejectsBadValues(t *testing.T) {
 		t.Fatal("bad TRUSTED_PROXIES accepted")
 	}
 }
+
+func TestServiceCallsAreNotCounted(t *testing.T) {
+	h, l := limitedHandler(t, 1, 1, "")
+	l.ExemptServices("service-secret")
+	send := func(token string) int {
+		req := httptest.NewRequest(http.MethodPost, "/getbulkinfobyids", nil)
+		req.RemoteAddr = "10.0.0.5:4000"
+		if token != "" {
+			req.Header.Set("X-Internal-Token", token)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for i := 0; i < 5; i++ {
+		if code := send("service-secret"); code != http.StatusOK {
+			t.Fatalf("service call %d: %d, want 200", i+1, code)
+		}
+	}
+	// A wrong token is an ordinary client: it is counted, and limited
+	if code := send("guess"); code != http.StatusOK {
+		t.Fatalf("first call with a wrong token: %d, want 200", code)
+	}
+	if code := send("guess"); code != http.StatusTooManyRequests {
+		t.Fatalf("second call with a wrong token: %d, want 429", code)
+	}
+}

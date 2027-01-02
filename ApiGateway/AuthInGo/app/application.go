@@ -75,6 +75,7 @@ func (app *Application) Run() (err error) {
 	if err != nil {
 		return fmt.Errorf("rate limit config: %w", err)
 	}
+	limits.ExemptServices(internalToken)
 	cors, err := middlewares.CORSFromEnv()
 	if err != nil {
 		return fmt.Errorf("cors config: %w", err)

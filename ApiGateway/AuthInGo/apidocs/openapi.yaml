@@ -81,7 +81,7 @@ paths:
               properties:
                 username: { type: string, minLength: 3, maxLength: 20 }
                 email: { type: string, format: email }
-                password: { type: string, minLength: 8 }
+                password: { type: string, minLength: 8, description: "At most 72 bytes in UTF-8 (the bcrypt limit); longer answers 400" }
       responses:
         "201": { $ref: "#/components/responses/User" }
         "400": { $ref: "#/components/responses/Error" }
