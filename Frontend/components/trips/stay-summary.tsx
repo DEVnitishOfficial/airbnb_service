@@ -1,4 +1,4 @@
-import type { Hotel, RoomCategory, Trip } from "@/lib/api/schemas";
+import type { Hotel, Payment, RoomCategory, Trip } from "@/lib/api/schemas";
 import { nightsBetween } from "@/lib/dates";
 import { formatMoney, formatStayDate, plural } from "@/lib/format";
 import { ROOM_LABELS } from "@/lib/rooms";
@@ -84,7 +84,27 @@ export function PriceSummary({ trip, hotel }: { trip: Trip; hotel: Hotel | null 
         <span>Total (GBP)</span>
         <span>{formatMoney(trip.bookingAmount)}</span>
       </p>
+      {trip.payment ? <PaymentLine payment={trip.payment} /> : null}
       <p className="text-xs text-fg-secondary">Booking reference {bookingReference(trip.id)}</p>
     </aside>
+  );
+}
+
+const PAYMENT_LINES: Record<Payment["status"], string | null> = {
+  PENDING: null, // not paid yet: nothing to say
+  SUCCEEDED: "Paid by card",
+  CANCELED: null,
+  REFUND_PENDING: "Refund on its way to your card",
+  REFUNDED: "Refunded to your card",
+};
+
+function PaymentLine({ payment }: { payment: Payment }) {
+  const line = PAYMENT_LINES[payment.status];
+  if (!line) return null;
+  return (
+    <p className="flex justify-between gap-4 text-sm">
+      <span>{line}</span>
+      <span>{formatMoney(payment.amount, { currency: payment.currency.toUpperCase() })}</span>
+    </p>
   );
 }

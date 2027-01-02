@@ -8,7 +8,16 @@ import { isApiError } from "@/lib/api/errors";
 import { postJson } from "@/lib/client-api";
 
 // Cancel a booking, asking once before it happens.
-export function CancelTrip({ bookingId, pending }: { bookingId: number; pending: boolean }) {
+export function CancelTrip({
+  bookingId,
+  pending,
+  refund = null,
+}: {
+  bookingId: number;
+  pending: boolean;
+  /** The amount paid by card, refunded on cancelling */
+  refund?: string | null;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const questionId = useId();
@@ -56,7 +65,9 @@ export function CancelTrip({ bookingId, pending }: { bookingId: number; pending:
       <p id={questionId} className="font-semibold">
         {pending
           ? "Release these rooms? You can reserve again if they're still free."
-          : "Cancel this booking? It's free, and the rooms go back on sale."}
+          : refund
+            ? `Cancel this booking? It's free: ${refund} goes back to your card.`
+            : "Cancel this booking? It's free, and the rooms go back on sale."}
       </p>
       {error ? (
         <Alert tone="danger" role="alert" title="Not cancelled">

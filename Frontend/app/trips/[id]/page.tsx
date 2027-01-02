@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ChevronLeft } from "lucide-react";
 import { CancelTrip } from "@/components/booking/cancel-trip";
+import { PaymentReturn } from "@/components/booking/payment-return";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { PriceSummary, TripDetails } from "@/components/trips/stay-summary";
@@ -12,7 +13,7 @@ import { Alert, Badge, Skeleton } from "@/components/ui/misc";
 import { hotelHref } from "@/components/hotels/hotel-card";
 import { getTrip } from "@/lib/api/bookings";
 import { getHotel, getRoomCategories } from "@/lib/api/hotels";
-import { formatStayDate } from "@/lib/format";
+import { formatMoney, formatStayDate } from "@/lib/format";
 import { getViewer, orSignIn, requireToken } from "@/lib/session";
 import { bookingReference, canCancel, STATUS_LABELS, utcToday } from "@/lib/trips";
 
@@ -56,6 +57,10 @@ async function TripDetail({
   const status = STATUS_LABELS[trip.status];
   const today = utcToday();
   const justConfirmed = query.confirmed === "1" && trip.status === "CONFIRMED";
+  const paid = trip.payment?.status === "SUCCEEDED" ? trip.payment : null;
+  const paidAmount = paid
+    ? formatMoney(paid.amount, { currency: paid.currency.toUpperCase() })
+    : null;
 
   return (
     <div className="mx-auto grid max-w-page gap-8 px-5 py-6 md:px-10 md:py-8">
@@ -69,7 +74,7 @@ async function TripDetail({
       {justConfirmed ? (
         <Alert tone="success" role="status" title="Booking confirmed">
           {viewer ? `We've emailed the details to ${viewer.email}. ` : null}
-          You pay the hotel when you arrive.
+          {paidAmount ? `You've paid ${paidAmount} by card.` : "You pay the hotel when you arrive."}
         </Alert>
       ) : null}
 
@@ -88,7 +93,9 @@ async function TripDetail({
 
           <TripDetails trip={trip} room={room} />
 
-          {trip.status === "PENDING" ? (
+          {trip.status === "PENDING" && query.payment === "return" ? (
+            <PaymentReturn bookingId={trip.id} />
+          ) : trip.status === "PENDING" ? (
             <div className="grid gap-3">
               <p className="text-fg-secondary">
                 This booking isn&apos;t finished: confirm it before the hold ends.
@@ -110,7 +117,11 @@ async function TripDetail({
                 (00:00 UTC).
               </p>
               <div>
-                <CancelTrip bookingId={trip.id} pending={trip.status === "PENDING"} />
+                <CancelTrip
+                  bookingId={trip.id}
+                  pending={trip.status === "PENDING"}
+                  refund={paidAmount}
+                />
               </div>
             </section>
           ) : null}

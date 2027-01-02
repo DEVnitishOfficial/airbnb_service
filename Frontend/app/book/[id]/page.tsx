@@ -7,6 +7,7 @@ import { CheckoutHeader } from "@/components/booking/checkout-header";
 import { ConfirmBooking } from "@/components/booking/confirm-booking";
 import { CancelTrip } from "@/components/booking/cancel-trip";
 import { HoldTimer } from "@/components/booking/hold-timer";
+import { PayWithCard } from "@/components/booking/pay-with-card";
 import { PriceSummary, TripDetails } from "@/components/trips/stay-summary";
 import { ButtonLink } from "@/components/ui/button";
 import { Alert, Skeleton } from "@/components/ui/misc";
@@ -14,12 +15,14 @@ import { hotelHref } from "@/components/hotels/hotel-card";
 import { getTrip } from "@/lib/api/bookings";
 import { getHotel, getRoomCategories } from "@/lib/api/hotels";
 import { formatStayDate } from "@/lib/format";
+import { stripePublishableKey } from "@/lib/payments";
 import { getViewer, orSignIn, requireToken } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Review your stay", robots: { index: false } };
 
-// Checkout: the guest reviews the held stay and confirms it before the hold
-// ends. There is no card step yet: guests pay at the property.
+// Checkout: the guest reviews the held stay and books it before the hold
+// ends: by paying by card when Stripe is set up, otherwise by confirming and
+// paying at the property.
 export default function BookPage({ params }: PageProps<"/book/[id]">) {
   return (
     <>
@@ -61,8 +64,11 @@ async function Checkout({ params }: { params: PageProps<"/book/[id]">["params"] 
       <div className="mx-auto grid max-w-[36rem] justify-items-center gap-4 px-5 py-16 text-center">
         <h1 className="t-h2">Your hold has ended</h1>
         <p className="text-fg-secondary">
-          The rooms went back on sale after 10 minutes. You haven&apos;t been charged. They may
-          still be free: check again to make a new hold.
+          The rooms went back on sale after 10 minutes.{" "}
+          {trip.payment && trip.payment.status !== "CANCELED" && trip.payment.status !== "PENDING"
+            ? "Your payment is refunded to your card."
+            : "You haven't been charged."}{" "}
+          They may still be free: check again to make a new hold.
         </p>
         <div className="flex flex-wrap justify-center gap-3">
           <ButtonLink href={backToHotel}>Check availability again</ButtonLink>
@@ -73,6 +79,8 @@ async function Checkout({ params }: { params: PageProps<"/book/[id]">["params"] 
       </div>
     );
   }
+
+  const publishableKey = stripePublishableKey();
 
   return (
     <div className="mx-auto grid max-w-page gap-6 px-5 py-6 md:px-10 md:py-8">
@@ -138,13 +146,21 @@ async function Checkout({ params }: { params: PageProps<"/book/[id]">["params"] 
             </p>
           </section>
 
-          <Alert tone="info" title="Pay at the property">
-            Confirming books the rooms now. You pay the hotel when you arrive; online payment is
-            coming soon.
-          </Alert>
+          {publishableKey ? (
+            <section aria-labelledby="pay" className="grid gap-4 border-t border-line-subtle pt-6">
+              <h2 id="pay" className="t-h3">
+                Pay
+              </h2>
+              <PayWithCard bookingId={trip.id} publishableKey={publishableKey} />
+            </section>
+          ) : (
+            <Alert tone="info" title="Pay at the property">
+              Confirming books the rooms now. You pay the hotel when you arrive.
+            </Alert>
+          )}
 
           <div className="grid gap-4 border-t border-line-subtle pt-6">
-            <ConfirmBooking bookingId={trip.id} />
+            {publishableKey ? null : <ConfirmBooking bookingId={trip.id} />}
             <div className="flex items-start gap-2 text-sm text-fg-secondary">
               <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
               Changed your mind? Release the rooms so someone else can book them.
