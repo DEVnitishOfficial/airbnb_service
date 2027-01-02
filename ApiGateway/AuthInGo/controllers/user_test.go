@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -186,7 +187,8 @@ func TestSignupStatusCodes(t *testing.T) {
 	for err, want := range map[error]int{
 		nil:                    http.StatusCreated,
 		services.ErrEmailTaken: http.StatusConflict,
-		errors.New("db down"):  http.StatusInternalServerError,
+		fmt.Errorf("hash: %w", services.ErrPasswordTooLong): http.StatusBadRequest,
+		errors.New("db down"):                               http.StatusInternalServerError,
 	} {
 		uc := NewUserController(&fakeUserService{err: err})
 		rec := httptest.NewRecorder()

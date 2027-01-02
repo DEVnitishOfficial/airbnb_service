@@ -27,6 +27,7 @@ jobs:
       ts: ${{ steps.ts.outputs.changes }}
       go: ${{ steps.go.outputs.changes }}
       docker: ${{ steps.docker.outputs.docker }}
+      web: ${{ steps.web.outputs.web }}
     steps:
       - id: ts
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -70,6 +71,15 @@ jobs:
               - ".github/workflows/ci-pr.yaml"
               - "Taskfile.yml"
               - ".golangci.yml"
+
+      - id: web
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            web:
+              - "Frontend/**"
+              - ".github/workflows/ci-pr.yaml"
+              - ".nvmrc"
 
       - id: docker
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -240,6 +250,44 @@ jobs:
         run: task "check:$SERVICE" LINT_BASE="origin/$BASE_REF" GO_TEST_FLAGS=-race
 
   # Builds every image in docker-compose.yml, so a Dockerfile can't silently break.
+  # The Next.js web app in Frontend/
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Format
+        run: npx prettier --check .
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
   docker:
     needs: changes
     if: needs.changes.outputs.docker == 'true'
@@ -312,7 +360,7 @@ jobs:
       - name: npm audit (production dependencies, high and above)
         run: |
           failed=0
-          for dir in HotelService BookingService NotificationService; do
+          for dir in HotelService BookingService NotificationService Frontend; do
             echo "::group::$dir"
             if ! npm audit --prefix "$dir" --omit=dev --audit-level=high; then
               echo "::error title=npm audit::$dir has high or critical vulnerabilities"
@@ -341,7 +389,7 @@ jobs:
   ci-passed:
     name: ci-passed
     if: always()
-    needs: [changes, ts, go, docker, secrets-scan, deps-audit]
+    needs: [changes, ts, go, web, docker, secrets-scan, deps-audit]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

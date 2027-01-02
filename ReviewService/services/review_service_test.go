@@ -122,7 +122,7 @@ func TestSecondReviewOfABookingIsAConflict(t *testing.T) {
 // service for users (it rejects an empty id list, which used to become a 500).
 func TestHotelWithNoReviewsAnswersAnEmptyList(t *testing.T) {
 	s := newService(&stubRepo{}, stubBookings{}, checkOut)
-	got, err := s.GetReviewsByHotelId(context.Background(), "4", "")
+	got, err := s.GetReviewsByHotelId(context.Background(), "4")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

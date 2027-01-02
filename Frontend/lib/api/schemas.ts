@@ -1,0 +1,69 @@
+import { z } from "zod";
+
+// Response shapes, validated where data enters the app. The services send
+// MySQL DECIMAL columns as strings ("4.50"), so numbers are read from either.
+
+const num = z.union([z.number(), z.string().trim().min(1)]).pipe(z.coerce.number());
+const id = num.pipe(z.number().int().positive());
+
+export const userSchema = z.object({
+  id,
+  username: z.string(),
+  email: z.string(),
+});
+export type User = z.infer<typeof userSchema>;
+
+/** A search or list result: the fields the hotel cards show */
+export const hotelSummarySchema = z.object({
+  id,
+  name: z.string(),
+  address: z.string(),
+  location: z.string(),
+  rating: num.nullish(),
+});
+export type HotelSummary = z.infer<typeof hotelSummarySchema>;
+
+export const hotelSchema = hotelSummarySchema.extend({
+  ratingCount: num.nullish(),
+  description: z.string().nullish(),
+  city: z.string().nullish(),
+  country: z.string().nullish(),
+  latitude: num.nullish(),
+  longitude: num.nullish(),
+  checkInTime: z.string().nullish(),
+  checkOutTime: z.string().nullish(),
+  amenities: z.array(z.string()).nullish(),
+  imageUrls: z.array(z.string()).nullish(),
+});
+export type Hotel = z.infer<typeof hotelSchema>;
+
+export const ROOM_TYPES = ["SINGLE", "DOUBLE", "FAMILY", "DELUXE", "SUITE"] as const;
+
+export const roomCategorySchema = z.object({
+  id,
+  hotelId: id,
+  roomType: z.enum(ROOM_TYPES),
+  /** Per night, whole currency units */
+  price: num,
+  roomCount: num,
+});
+export type RoomCategory = z.infer<typeof roomCategorySchema>;
+
+/** One night of a room type's inventory */
+export const roomNightSchema = z.object({
+  id,
+  dateOfAvailability: z.string(),
+  /** Whole currency units */
+  price: num,
+  availableCount: num,
+});
+export type RoomNight = z.infer<typeof roomNightSchema>;
+
+export const reviewSchema = z.object({
+  userId: id,
+  username: z.string().catch(""),
+  comment: z.string(),
+  rating: num,
+  hotelId: id,
+});
+export type Review = z.infer<typeof reviewSchema>;

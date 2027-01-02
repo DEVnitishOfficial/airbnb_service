@@ -3,6 +3,7 @@ package api
 import (
 	"ReviewService/dto"
 	"ReviewService/logging"
+	"ReviewService/servicetoken"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -36,16 +37,26 @@ func SetAuthServiceURL(baseURL string) {
 	authServiceURL = baseURL
 }
 
+// internalToken is set once at startup from INTERNAL_SERVICE_TOKEN.
+var internalToken string
+
+// SetInternalToken sets the service token user lookups are sent with. The
+// lookup runs for guests too (hotel reviews are public), so it authenticates
+// as this service, never with the caller's token.
+func SetInternalToken(token string) {
+	internalToken = token
+}
+
 // FetchUsersByIds asks the auth service for the given users, at most
 // MaxIdsPerLookup per call. No ids means no users and no call: the auth
 // service rejects an empty list. Each call ends when ctx is cancelled (for
 // example, the client disconnects) or after AuthRequestTimeout, whichever
 // comes first.
-func FetchUsersByIds(ctx context.Context, userIds []int64, authHeader string) ([]dto.UserDTO, error) {
+func FetchUsersByIds(ctx context.Context, userIds []int64) ([]dto.UserDTO, error) {
 	var users []dto.UserDTO
 	for start := 0; start < len(userIds); start += MaxIdsPerLookup {
 		end := min(start+MaxIdsPerLookup, len(userIds))
-		batch, err := fetchUsersBatch(ctx, userIds[start:end], authHeader)
+		batch, err := fetchUsersBatch(ctx, userIds[start:end])
 		if err != nil {
 			return nil, err
 		}
@@ -54,7 +65,7 @@ func FetchUsersByIds(ctx context.Context, userIds []int64, authHeader string) ([
 	return users, nil
 }
 
-func fetchUsersBatch(ctx context.Context, userIds []int64, authHeader string) ([]dto.UserDTO, error) {
+func fetchUsersBatch(ctx context.Context, userIds []int64) ([]dto.UserDTO, error) {
 	url := authServiceURL + "/getbulkinfobyids"
 
 	jsonData, err := json.Marshal(userIds)
@@ -69,11 +80,8 @@ func fetchUsersBatch(ctx context.Context, userIds []int64, authHeader string) ([
 	logging.Forward(req)
 	req.Header.Set("Content-Type", "application/json")
 
-	// The caller's token is forwarded, never logged: it is a working credential
-	// until it expires.
-	if authHeader != "" {
-		req.Header.Set("Authorization", authHeader)
-	}
+	// Never logged: it is the key every service trusts.
+	req.Header.Set(servicetoken.Header, internalToken)
 
 	resp, err := authClient.Do(req)
 	if err != nil {

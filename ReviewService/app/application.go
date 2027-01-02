@@ -74,6 +74,7 @@ func (app *Application) Run() (err error) {
 		return err
 	}
 	api.SetAuthServiceURL(authServiceURL)
+	api.SetInternalToken(internalToken)
 
 	db, err := dbConfig.SetupDB()
 

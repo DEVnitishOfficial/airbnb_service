@@ -75,6 +75,7 @@ func (app *Application) Run() (err error) {
 	if err != nil {
 		return fmt.Errorf("rate limit config: %w", err)
 	}
+	limits.ExemptServices(internalToken)
 	cors, err := middlewares.CORSFromEnv()
 	if err != nil {
 		return fmt.Errorf("cors config: %w", err)
@@ -115,7 +116,7 @@ func (app *Application) Run() (err error) {
 	rpc := controllers.NewRolePermissionController(rps)
 	urc := controllers.NewUserRoleController(urs)
 
-	uRouter := router.NewUserRouter(*uc, auth)
+	uRouter := router.NewUserRouter(*uc, auth, internalToken)
 	rRouter := router.NewRoleRouter(*rc, auth)
 	pRouter := router.NewPermissionRouter(*pc, auth)
 	rpRouter := router.NewRolePermissionRouter(*rpc, auth)

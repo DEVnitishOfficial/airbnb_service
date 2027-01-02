@@ -11,7 +11,9 @@ import (
 )
 
 func TestFetchUsersByIdsDoesNotLogTheToken(t *testing.T) {
-	const token = "Bearer secret-jwt-value"
+	const token = "secret-service-token-value"
+	SetInternalToken(token)
+	t.Cleanup(func() { SetInternalToken("") })
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"data":{"7":{"id":7,"username":"alice"}}}`))
 	}))
@@ -23,12 +25,12 @@ func TestFetchUsersByIdsDoesNotLogTheToken(t *testing.T) {
 
 	var err error
 	out := captureStdout(t, func() {
-		_, err = FetchUsersByIds(context.Background(), []int64{7}, token)
+		_, err = FetchUsersByIds(context.Background(), []int64{7})
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if strings.Contains(out, "secret-jwt-value") {
+	if strings.Contains(out, token) {
 		t.Errorf("the token reached stdout: %q", out)
 	}
 }
