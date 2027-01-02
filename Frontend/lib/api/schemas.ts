@@ -67,3 +67,41 @@ export const reviewSchema = z.object({
   hotelId: id,
 });
 export type Review = z.infer<typeof reviewSchema>;
+
+export const BOOKING_STATUSES = [
+  "PENDING",
+  "CONFIRMED",
+  "CANCELLED",
+  "COMPLETED",
+  "CHECKED_IN",
+  "CHECKED_OUT",
+  "EXPIRED",
+  "FAILED",
+  "REFUNDED",
+] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+/** A new hold: what reserving a room answers */
+export const heldBookingSchema = z.object({
+  bookingId: id,
+  bookingAmount: num,
+  expiresAt: z.string().nullable(),
+});
+
+/** One of the guest's bookings (a trip) */
+export const tripSchema = z.object({
+  id,
+  hotelId: id,
+  roomCategoryId: id,
+  checkInDate: z.string(),
+  checkOutDate: z.string(),
+  totalGuests: num,
+  /** Minor units */
+  bookingAmount: num,
+  status: z.enum(BOOKING_STATUSES),
+  expiresAt: z.string().nullable(),
+  createdAt: z.string(),
+  /** Only on a live hold: what confirming it takes. Never sent to the browser. */
+  idempotencyKey: z.string().optional(),
+});
+export type Trip = z.infer<typeof tripSchema>;

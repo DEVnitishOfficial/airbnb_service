@@ -3,11 +3,19 @@
 The guest web app for the platform, built with Next.js against the design in
 `design/`.
 
-**Status: foundation.** Working today: the home page, hotel search with a rating
-filter and paging, the hotel page (photos, amenities, rooms with live
-availability for chosen dates, reviews), and sign-up, sign-in and sign-out.
-Booking, payment, trips and the admin screens come next; they need the backend
-work listed under [Backend gaps](#backend-gaps).
+**Status: booking.** Working today:
+
+- The home page, hotel search with a rating filter and paging, and the hotel
+  page (photos, amenities, rooms with live availability for chosen dates,
+  reviews).
+- Sign-up, sign-in and sign-out.
+- Booking: Reserve holds the rooms for 10 minutes, and checkout shows the hold
+  counting down. Confirming books the stay; guests pay at the property.
+- Trips: upcoming, past, and cancelled or expired bookings. Each has a page to
+  finish a hold or cancel, free until the check-in day.
+
+Online payment, reviews from trips and the admin screens come next; see
+[Backend gaps](#backend-gaps).
 
 ## Run it
 
@@ -135,13 +143,12 @@ Screens in the design that need API work first:
 | Needed for | Gap |
 |---|---|
 | Payment | A payment service (Stripe PaymentIntent and a webhook that confirms the booking) |
-| My trips | List a guest's own bookings (`GET /bookings?mine`), and read one booking |
-| Trip actions | Cancel a booking, and release a PENDING hold early |
-| Hold timer | The create-booking response should include `expiresAt` (today it returns only `bookingId` and `idempotencyKey`) |
-| Confirm retry | A repeated confirm answers 400 "already finalized"; returning the confirmed booking (200) would be simpler for clients |
 | Password reset | Request and reset endpoints, plus a reset email template |
 | Hotel photos | Upload (a media service with S3 or R2 storage); today only https URLs can be set |
 | Preferences | Save language and currency to the account |
+| Guest details | The lead guest's name, a phone number and requests for the hotel have nowhere to be stored, so checkout doesn't ask for them |
+| Cancellation mail | Cancelling sends no email; NotificationService needs a template for it |
+| Cancellation rules | Every stay cancels free until its check-in day (00:00 UTC); hotels can't set their own policy |
 | Search results | Hotel search returns no city, photo or from-price, so result cards show the address and a placeholder image |
 | Currency | Hotels and rooms have no currency; prices are shown in GBP |
 | Reviews | Reviews have no id or date, so the list can't be sorted by date or linked |

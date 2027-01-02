@@ -286,6 +286,27 @@ func TestGuestsCanBrowseHotels(t *testing.T) {
 	}
 }
 
+func TestGuestsTripsNeedASignedInUser(t *testing.T) {
+	f := newFixture(t)
+	trips := []struct{ method, path string }{
+		{http.MethodGet, "/bookingService/api/v1/booking?page=2"},
+		{http.MethodGet, "/bookingService/api/v1/booking/11"},
+		{http.MethodPost, "/bookingService/api/v1/booking/11/cancel"},
+	}
+	for _, r := range trips {
+		if code := f.send(r.method, r.path, ""); code != http.StatusUnauthorized {
+			t.Errorf("%s %s without a token: status %d, want 401", r.method, r.path, code)
+		}
+		if code := f.send(r.method, r.path, f.userToken); code != http.StatusTeapot {
+			t.Errorf("%s %s as a user: status %d, want the backend's 418", r.method, r.path, code)
+		}
+		// BookingService scopes every trip to this header
+		if got := f.booking.last().Header.Get("X-User-ID"); got != "1" {
+			t.Errorf("%s %s reached BookingService with X-User-ID %q, want the token's user", r.method, r.path, got)
+		}
+	}
+}
+
 func TestPublicRouteStillChecksASentToken(t *testing.T) {
 	f := newFixture(t)
 	if code := f.send(http.MethodGet, "/hotelService/api/v1/hotels/search", "not-a-token"); code != http.StatusUnauthorized {

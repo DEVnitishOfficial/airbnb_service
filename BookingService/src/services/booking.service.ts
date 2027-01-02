@@ -92,8 +92,8 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
   });
 
   if (booking) {
-    throw new BadRequestError(
-      `You have already created booking with the same userId ${createBookingDTO.userId} and hotelId : ${createBookingDTO.hotelId} with checkInDate : ${createBookingDTO.checkInDate} and checkOutDate : ${createBookingDTO.checkOutDate} please confirm the booking.`,
+    throw new ConflictError(
+      "You already have a booking at this hotel for these dates. Find it in your trips.",
     );
   } else {
     let lock;
@@ -122,9 +122,6 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
         contactEmail: createBookingDTO.contactEmail,
       });
 
-      const idempotencyKey = generateIdempotencyKey();
-      await createIdempotencyKey(idempotencyKey, booking.id);
-
       // Mark the rooms as booked. HotelService assigns them only if every one is
       // still free, so a room another booking already holds is never taken over.
       try {
@@ -147,10 +144,20 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
         throw error;
       }
 
+      // The key is the capability to confirm, so it exists only once the rooms
+      // are held: a booking whose reservation failed, or is still in flight,
+      // can't be confirmed or cancelled by the guest, and the cleanup cron
+      // expires it and releases whatever HotelService may have assigned.
+      const idempotencyKey = generateIdempotencyKey();
+      await createIdempotencyKey(idempotencyKey, booking.id);
+
       await sendBookingEmail("pending", booking);
       return {
         bookingId: booking.id,
         idempotencyKey: idempotencyKey,
+        // What the guest needs to show the hold: its price and when it ends
+        bookingAmount: booking.bookingAmount,
+        expiresAt: booking.expiredAt ? booking.expiredAt.toISOString() : null,
       };
     } catch (error) {
       if (isAppError(error)) {
@@ -181,15 +188,12 @@ export async function confirmBookingService(idempotencyKey: string, currentUserI
     throw new BadRequestError("Idempotency key or UserId not provided");
   }
 
-  const confirmed = await PrismaClient.$transaction(async (tx) => {
+  const { booking: confirmed, repeated } = await PrismaClient.$transaction(async (tx) => {
     // These checks run before anything else, and their errors reach the caller.
     // A request that fails them must not touch the booking or its rooms.
     const idempotencyKeyData = await getIdemPotencyKeyWithLock(tx, idempotencyKey);
     if (!idempotencyKeyData) {
       throw new NotFoundError("Idempotency key not found");
-    }
-    if (idempotencyKeyData.finalized) {
-      throw new BadRequestError("Booking already finalized");
     }
     const isOwner = await checkBookingCreatorAndCurrentUserIsSame(
       tx,
@@ -198,6 +202,16 @@ export async function confirmBookingService(idempotencyKey: string, currentUserI
     );
     if (!isOwner) {
       throw new ForbiddenError("You are not authorized to confirm this booking");
+    }
+    if (idempotencyKeyData.finalized) {
+      // A repeat of a confirmation that already succeeded (a double click, or a
+      // retry after a timeout): answer with the booking, as the first call did.
+      // A booking cancelled since then is reported as such.
+      const booking = await tx.booking.findUnique({ where: { id: idempotencyKeyData.bookingId } });
+      if (booking?.status === "CONFIRMED") {
+        return { booking, repeated: true };
+      }
+      throw await whyNotConfirmable(tx, idempotencyKeyData.bookingId);
     }
 
     // If either write throws, the transaction rolls back and the booking stays
@@ -216,10 +230,13 @@ export async function confirmBookingService(idempotencyKey: string, currentUserI
       // booking's rooms), so only the reason goes back to the caller.
       throw await whyNotConfirmable(tx, idempotencyKeyData.bookingId);
     }
-    return booking;
+    return { booking, repeated: false };
   });
-  // After the commit: a mail is never sent for a confirmation that rolled back
-  await sendBookingEmail("confirmed", confirmed);
+  // After the commit: a mail is never sent for a confirmation that rolled back,
+  // and only the first confirmation sends one
+  if (!repeated) {
+    await sendBookingEmail("confirmed", confirmed);
+  }
   return confirmed;
 }
 

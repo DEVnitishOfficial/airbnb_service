@@ -1,7 +1,13 @@
 import express from "express";
 import { validateRequestBody } from "../../validators";
 import { bookingSchema } from "../../validators/booking.validator";
-import { confirmBookingHandler, createBookingHandler } from "../../controller/booking.controller";
+import {
+  cancelTripHandler,
+  confirmBookingHandler,
+  createBookingHandler,
+  getTripHandler,
+  listTripsHandler,
+} from "../../controller/booking.controller";
 import { requireGatewayUser } from "../../middlewares/gatewayUser.middleware";
 
 const bookingRouter = express.Router();
@@ -11,5 +17,9 @@ bookingRouter.use(requireGatewayUser);
 
 bookingRouter.post("/", validateRequestBody(bookingSchema), createBookingHandler);
 bookingRouter.post("/confirm/:idempotencyKey", confirmBookingHandler);
+// The caller's own bookings (trips)
+bookingRouter.get("/", listTripsHandler);
+bookingRouter.get("/:id", getTripHandler);
+bookingRouter.post("/:id/cancel", cancelTripHandler);
 
 export default bookingRouter;

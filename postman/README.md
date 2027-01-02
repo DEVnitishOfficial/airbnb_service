@@ -29,11 +29,11 @@ runner shows what passed.
 | 3. Users | a user by id, all users (admin only; 403 for a guest), usernames for ids |
 | 4. Hotels | create (admin), list, search, detail, update, not found (404) |
 | 5. Rooms | room type, generate nights (queued), free nights for the stay |
-| 6. Bookings | hold rooms (PENDING, 10 minutes), confirm, confirm again, invalid dates (400) |
+| 6. Bookings | hold rooms (PENDING, 10 minutes), confirm, confirm again (200, same booking), your bookings, one booking, invalid dates (400) |
 | 7. Reviews | create (409 until the stay is over; that's expected), list by user, hotel and booking, edit |
 | 8–10. Roles, permissions, user roles | the admin role system end to end |
 | 11. Internal | calls straight to each service with `X-Internal-Token`; 401 without it |
-| 12. Cleanup | deletes what the run created |
+| 12. Cleanup | cancels the booking (its rooms are released), then deletes what the run created |
 
 ## Notes
 

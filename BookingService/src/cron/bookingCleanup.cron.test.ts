@@ -36,7 +36,7 @@ const now = new Date("2027-01-10T10:00:00Z");
 const releaseCall = (bookingId: number) => [
   "http://hotel-service:3001/api/v1/rooms/release",
   { bookingId },
-  { headers: { "X-Internal-Token": "internal-token-for-tests" } },
+  { headers: { "X-Internal-Token": "internal-token-for-tests" }, timeout: 5000 },
 ];
 const markReleased = (id: number) => ({
   where: { id, status: "EXPIRED", releaseAt: null },
@@ -47,7 +47,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   redlock.acquire.mockResolvedValue(lock);
   prisma.booking.updateMany.mockResolvedValue({ count: 1 });
-  prisma.booking.findMany.mockResolvedValue([{ id: 11 }]);
+  // One expired booking to release; no cancelled ones unless a test adds them
+  prisma.booking.findMany.mockImplementation(async ({ where }) =>
+    where.status === "EXPIRED" ? [{ id: 11 }] : [],
+  );
   vi.mocked(axios.post).mockResolvedValue({ data: {} });
 });
 
@@ -100,6 +103,21 @@ describe("releaseExpiredBookings", () => {
     });
     expect(axios.post).toHaveBeenCalledWith(...releaseCall(11));
     expect(prisma.booking.updateMany).toHaveBeenLastCalledWith(markReleased(11));
+  });
+
+  it("retries the release of a cancelled booking, without a mail", async () => {
+    prisma.booking.findMany.mockImplementation(async ({ where }) =>
+      where.status === "CANCELLED" ? [{ id: 21 }] : [],
+    );
+
+    await releaseExpiredBookings(now);
+
+    expect(axios.post).toHaveBeenCalledWith(...releaseCall(21));
+    expect(prisma.booking.updateMany).toHaveBeenCalledWith({
+      where: { id: 21, status: "CANCELLED", releaseAt: null },
+      data: { releaseAt: expect.any(Date) },
+    });
+    expect(sendBookingEmail).not.toHaveBeenCalled();
   });
 
   it("does not record a release that failed, so the next run retries it", async () => {

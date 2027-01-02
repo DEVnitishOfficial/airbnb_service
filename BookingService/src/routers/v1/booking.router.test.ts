@@ -8,6 +8,15 @@ vi.mock("../../services/booking.service", () => ({
   createBookingService: vi.fn(async () => ({ bookingId: 1, idempotencyKey: "key-1" })),
   confirmBookingService: vi.fn(async () => ({ id: 1, status: "CONFIRMED" })),
 }));
+vi.mock("../../services/trips.service", () => ({
+  MAX_TRIPS_PAGE_SIZE: 50,
+  listTripsService: vi.fn(async () => ({
+    trips: [],
+    meta: { page: 1, limit: 10, total: 0, totalPages: 0 },
+  })),
+  getTripService: vi.fn(async () => ({ id: 11 })),
+  cancelTripService: vi.fn(async () => ({ id: 11, status: "CANCELLED" })),
+}));
 vi.mock("../../config/logger.config", () => ({
   default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), log: vi.fn() },
   errorField: (e: unknown) => ({ error: String(e) }),
@@ -15,6 +24,7 @@ vi.mock("../../config/logger.config", () => ({
 
 import { confirmBookingService, createBookingService } from "../../services/booking.service";
 import bookingRouter from "./booking.router";
+import { cancelTripService, getTripService, listTripsService } from "../../services/trips.service";
 import { genericErrorHandler } from "../../middlewares/error.middleware";
 
 const app = express();
@@ -127,5 +137,39 @@ describe("booking routes take the caller from X-User-ID", () => {
       .send({ ...booking, userId: 7 });
     expect(res.status).toBe(401);
     expect(createBookingService).not.toHaveBeenCalled();
+  });
+});
+
+describe("trip routes act only for the gateway user", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("lists the caller's bookings with paging, capping the page size", async () => {
+    const res = await request(app).get("/api/v1/booking?page=2&limit=500").set("X-User-ID", "7");
+
+    expect(res.status).toBe(200);
+    expect(res.body.meta).toEqual({ page: 1, limit: 10, total: 0, totalPages: 0 });
+    // An out-of-range limit falls back to the default rather than failing
+    expect(listTripsService).toHaveBeenCalledWith(7, 2, 10);
+  });
+
+  it("reads and cancels a booking as the caller", async () => {
+    await request(app).get("/api/v1/booking/11").set("X-User-ID", "7").expect(200);
+    expect(getTripService).toHaveBeenCalledWith(7, 11);
+
+    const res = await request(app).post("/api/v1/booking/11/cancel").set("X-User-ID", "7");
+    expect(res.status).toBe(200);
+    expect(cancelTripService).toHaveBeenCalledWith(7, 11);
+  });
+
+  it("answers 404 for an id no booking could have, without asking the service", async () => {
+    const res = await request(app).get("/api/v1/booking/abc").set("X-User-ID", "7");
+    expect(res.status).toBe(404);
+    expect(getTripService).not.toHaveBeenCalled();
+  });
+
+  it("refuses a request without the gateway's user", async () => {
+    const res = await request(app).get("/api/v1/booking");
+    expect(res.status).toBe(401);
+    expect(listTripsService).not.toHaveBeenCalled();
   });
 });

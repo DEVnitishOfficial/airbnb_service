@@ -5,7 +5,10 @@ import { Rating, placeholderFor } from "@/components/ui/misc";
 import { cn } from "@/lib/cn";
 import type { HotelSummary } from "@/lib/api/schemas";
 
-/** A photo, or the hotel's placeholder when it has none. */
+/**
+ * A photo over the hotel's placeholder: the placeholder shows when there is
+ * no photo, and stays visible if the photo's host fails to serve it.
+ */
 export function HotelPhoto({
   id,
   name,
@@ -22,9 +25,7 @@ export function HotelPhoto({
   sizes?: string;
 }) {
   return (
-    <div
-      className={cn("relative overflow-hidden rounded-lg", !src && placeholderFor(id), className)}
-    >
+    <div className={cn("relative overflow-hidden rounded-lg", placeholderFor(id), className)}>
       {src ? (
         // Hotel photos come from any https host an admin entered, so they are
         // not routed through the image optimizer (it would fetch any URL).
@@ -35,7 +36,9 @@ export function HotelPhoto({
           unoptimized
           priority={priority}
           sizes={sizes}
-          className="object-cover"
+          // A broken image would show its alt text over the placeholder; screen
+          // readers still get the alt
+          className="object-cover text-transparent"
         />
       ) : null}
     </div>

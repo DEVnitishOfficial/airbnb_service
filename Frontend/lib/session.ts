@@ -2,6 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { SECURE_COOKIES, SESSION_COOKIE } from "@/lib/config";
 import { gateway } from "@/lib/api/gateway";
 import { isApiError } from "@/lib/api/errors";
@@ -53,3 +54,31 @@ export const getViewer = cache(async (): Promise<User | null> => {
     throw error;
   }
 });
+
+/**
+ * The session token for a page that needs a signed-in guest. Without one, the
+ * visitor is sent to sign in and brought back to `returnTo` afterwards.
+ */
+export async function requireToken(returnTo: string): Promise<string> {
+  const token = await getToken();
+  if (!token) redirect(signInHref(returnTo));
+  return token;
+}
+
+/** Where a signed-out visitor goes, coming back to `returnTo`. */
+export function signInHref(returnTo: string): string {
+  return `/signin?next=${encodeURIComponent(returnTo)}`;
+}
+
+/**
+ * Runs a signed-in request for a page; if the gateway says the session has
+ * expired, the visitor signs in again and comes back to `returnTo`.
+ */
+export async function orSignIn<T>(returnTo: string, request: () => Promise<T>): Promise<T> {
+  try {
+    return await request();
+  } catch (error) {
+    if (isApiError(error) && error.code === "UNAUTHORIZED") redirect(signInHref(returnTo));
+    throw error;
+  }
+}

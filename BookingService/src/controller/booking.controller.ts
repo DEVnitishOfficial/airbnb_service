@@ -1,6 +1,14 @@
 import { Request, Response, NextFunction } from "express";
 import { StatusCodes } from "http-status-codes";
+import { z } from "zod";
 import { confirmBookingService, createBookingService } from "../services/booking.service";
+import {
+  cancelTripService,
+  getTripService,
+  listTripsService,
+  MAX_TRIPS_PAGE_SIZE,
+} from "../services/trips.service";
+import { NotFoundError } from "../utils/errors/app.error";
 
 export async function createBookingHandler(req: Request, res: Response, next: NextFunction) {
   // Copy only the expected fields. The owner is the authenticated caller and the
@@ -37,4 +45,35 @@ export async function confirmBookingHandler(req: Request, res: Response, next: N
     message: "Booking confirmed successfully",
     data: booking,
   });
+}
+
+const bookingIdSchema = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+const pageSchema = z.object({
+  page: z.coerce.number().int().min(1).max(10_000).catch(1),
+  limit: z.coerce.number().int().min(1).max(MAX_TRIPS_PAGE_SIZE).catch(10),
+});
+
+function bookingIdFrom(req: Request): number {
+  const parsed = bookingIdSchema.safeParse(req.params.id);
+  if (!parsed.success) {
+    // Not an id any booking could have: the same answer as someone else's booking
+    throw new NotFoundError("Booking not found");
+  }
+  return parsed.data;
+}
+
+export async function listTripsHandler(req: Request, res: Response) {
+  const { page, limit } = pageSchema.parse(req.query);
+  const { trips, meta } = await listTripsService(res.locals.userId, page, limit);
+  res.status(StatusCodes.OK).json({ success: true, message: "Your bookings", data: trips, meta });
+}
+
+export async function getTripHandler(req: Request, res: Response) {
+  const trip = await getTripService(res.locals.userId, bookingIdFrom(req));
+  res.status(StatusCodes.OK).json({ success: true, message: "Booking", data: trip });
+}
+
+export async function cancelTripHandler(req: Request, res: Response) {
+  const trip = await cancelTripService(res.locals.userId, bookingIdFrom(req));
+  res.status(StatusCodes.OK).json({ success: true, message: "Booking cancelled", data: trip });
 }

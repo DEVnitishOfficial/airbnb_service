@@ -168,19 +168,57 @@ describe.skipIf(!DATABASE_URL || !REDIS_URL)("booking flow against MySQL and Red
   it("confirms once when the same confirmation arrives twice at the same moment", async () => {
     const { bookingId, idempotencyKey } = await book(7);
 
-    const results = await Promise.allSettled([
+    // The key's row lock orders the two: the second sees it finalized and
+    // answers with the same confirmed booking, as a repeat does
+    const results = await Promise.all([
       bookings.confirmBookingService(idempotencyKey, "7"),
       bookings.confirmBookingService(idempotencyKey, "7"),
     ]);
 
-    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    const rejected = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
-    expect(rejected.reason).toMatchObject({
-      statusCode: 400,
-      message: "Booking already finalized",
-    });
+    for (const confirmed of results) {
+      expect(confirmed).toMatchObject({ id: bookingId, status: "CONFIRMED" });
+    }
     const booking = await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } });
     expect(booking.status).toBe("CONFIRMED");
+  });
+
+  it("cancels a confirmed stay and gives its nights back", async () => {
+    const trips = await import("../services/trips.service");
+    const { bookingId, idempotencyKey } = await book(7);
+    await bookings.confirmBookingService(idempotencyKey, "7");
+
+    await expect(trips.cancelTripService(8, bookingId)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(trips.cancelTripService(7, bookingId)).resolves.toMatchObject({
+      status: "CANCELLED",
+    });
+
+    expect([hotel.available(1), hotel.available(2)]).toEqual([1, 1]);
+    const booking = await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } });
+    expect(booking.releaseAt).not.toBeNull();
+  });
+
+  it("won't cancel a hold whose rooms were never confirmed held", async () => {
+    const trips = await import("../services/trips.service");
+    // What a reservation whose room assignment failed, or is still running, leaves:
+    // a live PENDING booking without its key
+    const booking = await prisma.booking.create({
+      data: {
+        userId: 7,
+        hotelId: 4,
+        roomCategoryId: 3,
+        totalGuests: 2,
+        bookingAmount: 550000,
+        checkInDate: new Date("2027-05-10T00:00:00Z"),
+        checkOutDate: new Date("2027-05-12T00:00:00Z"),
+        expiredAt: new Date(Date.now() + 10 * 60 * 1000),
+      },
+    });
+
+    await expect(trips.cancelTripService(7, booking.id)).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    const after = await prisma.booking.findUniqueOrThrow({ where: { id: booking.id } });
+    expect(after).toMatchObject({ status: "PENDING", releaseAt: null });
   });
 
   it("sells the last room once when several guests book it at the same moment", async () => {
