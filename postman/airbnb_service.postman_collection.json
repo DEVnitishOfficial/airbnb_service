@@ -1222,7 +1222,7 @@
                 "booking"
               ]
             },
-            "description": "201 with bookingId and idempotencyKey (saved). 404: no free rooms for those dates (run 'Generate nights' first). 409: someone else is booking the same rooms. 400: you already hold these rooms; confirm that booking.",
+            "description": "201 with bookingId and idempotencyKey (saved), the amount in minor units and expiresAt, when the hold ends. 404: no free rooms for those dates (run 'Generate nights' first). 409: someone else is booking the same rooms, or you already have a live booking at this hotel for these dates.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"hotelId\": \"{{hotelId}}\",\n  \"roomCategoryId\": \"{{roomCategoryId}}\",\n  \"totalGuests\": 2,\n  \"checkInDate\": \"{{checkIn}}\",\n  \"checkOutDate\": \"{{checkOut}}\"\n}",
@@ -1310,7 +1310,7 @@
                 "{{idempotencyKey}}"
               ]
             },
-            "description": "A retry is safe (nothing changes), but it answers 400 'already finalized' rather than 200. A client retrying after a dropped connection should treat that as confirmed."
+            "description": "A retry is safe: it answers 200 with the same confirmed booking and sends no second email, so a client retrying after a dropped connection sees success."
           },
           "event": [
             {
@@ -1318,7 +1318,83 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 400\", () => pm.expect(pm.response.code).to.be.oneOf([400]));"
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test(\"still confirmed\", () => pm.expect(pm.response.json().data.status).to.eql(\"CONFIRMED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Your bookings (trips)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookingService/api/v1/booking?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookingService",
+                "api",
+                "v1",
+                "booking"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "200 with the signed-in user's bookings, latest check-in first; meta has page, limit, total and totalPages. Only your own bookings are ever listed."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test(\"lists the booking just made\", () => pm.expect(pm.response.json().data.map(b => String(b.id))).to.include(pm.environment.get(\"bookingId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "One of your bookings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookingService/api/v1/booking/{{bookingId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookingService",
+                "api",
+                "v1",
+                "booking",
+                "{{bookingId}}"
+              ]
+            },
+            "description": "200 with the booking. A PENDING one also has its idempotencyKey, to confirm with. Another user's booking answers 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test(\"no confirm key once confirmed\", () => pm.expect(pm.response.json().data).to.not.have.property(\"idempotencyKey\"));"
                 ]
               }
             }
@@ -3127,6 +3203,40 @@
       "name": "12. Cleanup",
       "description": "Deletes what the run created. Run last.",
       "item": [
+        {
+          "name": "Cancel your booking",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookingService/api/v1/booking/{{bookingId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookingService",
+                "api",
+                "v1",
+                "booking",
+                "{{bookingId}}",
+                "cancel"
+              ]
+            },
+            "description": "200 with the CANCELLED booking; its rooms are released. Free until the check-in day starts (00:00 UTC). 409 if it is already cancelled or expired, or the stay has started."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test(\"cancelled\", () => pm.expect(pm.response.json().data.status).to.eql(\"CANCELLED\"));"
+                ]
+              }
+            }
+          ]
+        },
         {
           "name": "Delete review",
           "request": {
