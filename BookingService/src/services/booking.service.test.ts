@@ -44,6 +44,7 @@ import {
   checkBookingCreatorAndCurrentUserIsSame,
   confirmPendingBooking,
   createBooking,
+  createIdempotencyKey,
   finalizeIdempotencyKey,
   getIdemPotencyKeyWithLock,
 } from "../repositories/booking.repository";
@@ -248,6 +249,7 @@ describe("createBookingService", () => {
       }),
     ).rejects.toMatchObject({ statusCode: 409 });
     expect(cancelBooking).toHaveBeenCalledWith(11);
+    expect(createIdempotencyKey).not.toHaveBeenCalled();
     expect(lock.release).toHaveBeenCalledTimes(1);
   });
 
@@ -267,7 +269,22 @@ describe("createBookingService", () => {
     ).rejects.toMatchObject({ statusCode: 500 });
     // Not cancelled, so the cleanup cron (which only scans PENDING) still frees the rooms
     expect(cancelBooking).not.toHaveBeenCalled();
+    // No key, so the guest can neither confirm nor cancel a booking with unknown rooms
+    expect(createIdempotencyKey).not.toHaveBeenCalled();
     expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("creates the confirmation key only after the rooms are held", async () => {
+    await createBookingService({
+      ...input,
+      checkInDate: "2027-01-10" as unknown as Date,
+      checkOutDate: "2027-01-12" as unknown as Date,
+    });
+
+    expect(createIdempotencyKey).toHaveBeenCalledWith(expect.any(String), 11);
+    expect(vi.mocked(updateBookingIdToRoom).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(createIdempotencyKey).mock.invocationCallOrder[0],
+    );
   });
 
   it("writes the expiry with the booking, so a later failure is still cleaned up", async () => {

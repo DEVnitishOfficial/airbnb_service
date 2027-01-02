@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/misc";
@@ -10,6 +10,7 @@ import { postJson } from "@/lib/client-api";
 // Cancel a booking, asking once before it happens.
 export function CancelTrip({ bookingId, pending }: { bookingId: number; pending: boolean }) {
   const router = useRouter();
+  const pathname = usePathname();
   const questionId = useId();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -24,6 +25,11 @@ export function CancelTrip({ bookingId, pending }: { bookingId: number; pending:
       setAsking(false);
       router.refresh();
     } catch (err) {
+      if (isApiError(err) && err.code === "UNAUTHORIZED") {
+        // The session ended while the page was open: a retry can't succeed
+        router.push(`/signin?next=${encodeURIComponent(pathname)}`);
+        return;
+      }
       setError(
         isApiError(err) && (err.code === "CONFLICT" || err.code === "NOT_FOUND")
           ? err.message

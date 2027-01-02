@@ -480,7 +480,7 @@ paths:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
       responses:
-        "200": { description: "data is a list of bookings; meta has page, limit, total and totalPages", content: { application/json: { schema: { $ref: "#/components/schemas/Success" } } } }
+        "200": { description: "data is a list of bookings; meta has page, limit, total and totalPages. A hold past its expiry reads EXPIRED; one whose rooms were never held reads FAILED", content: { application/json: { schema: { $ref: "#/components/schemas/Success" } } } }
   /bookingService/api/v1/booking/{id}:
     get:
       tags: [bookings]
@@ -499,7 +499,7 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Ok" }
         "404": { description: "No such booking, or not yours", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
-        "409": { description: "Already cancelled or expired, or the stay has started", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "Already cancelled or expired, the booking didn't go through, or the stay has started", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /bookingService/api/v1/booking/confirm/{idempotencyKey}:
     post:
       tags: [bookings]

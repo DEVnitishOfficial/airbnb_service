@@ -8,7 +8,7 @@ import { internalHeaders } from "../api/internalHeaders";
 import { trackRuns } from "../utils/shutdown";
 import { sendBookingEmail } from "../services/bookingEmails";
 import logger, { errorField } from "../config/logger.config";
-import { releaseCancelledRooms } from "../services/trips.service";
+import { RELEASE_TIMEOUT_MS, releaseCancelledRooms } from "../services/trips.service";
 
 // How many expired bookings one run tries to free; the rest wait for the next minute
 export const RELEASE_BATCH_SIZE = 100;
@@ -95,7 +95,7 @@ export async function releaseExpiredBookings(now: Date = new Date()) {
       await axios.post(
         hotelUrl("/api/v1/rooms/release"),
         { bookingId: booking.id },
-        { headers: internalHeaders() },
+        { headers: internalHeaders(), timeout: RELEASE_TIMEOUT_MS },
       );
       const { count } = await prisma.booking.updateMany({
         where: { id: booking.id, status: "EXPIRED", releaseAt: null },

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { Luggage } from "lucide-react";
+import { Pagination } from "@/components/pagination";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { TripCard } from "@/components/trips/trip-card";
@@ -11,11 +13,11 @@ import { listTrips } from "@/lib/api/bookings";
 import { getHotel } from "@/lib/api/hotels";
 import type { Trip } from "@/lib/api/schemas";
 import { orSignIn, requireToken } from "@/lib/session";
-import { tripGroup, utcToday, type TripGroup } from "@/lib/trips";
+import { readPage, tripGroup, utcToday, type TripGroup } from "@/lib/trips";
 
 export const metadata: Metadata = { title: "Trips", robots: { index: false } };
 
-export default function TripsPage() {
+export default function TripsPage({ searchParams }: PageProps<"/trips">) {
   return (
     <>
       <SiteHeader />
@@ -25,7 +27,7 @@ export default function TripsPage() {
       >
         <h1 className="t-h1">Trips</h1>
         <Suspense fallback={<TripsSkeleton />}>
-          <TripLists />
+          <TripLists searchParams={searchParams} />
         </Suspense>
       </main>
       <SiteFooter />
@@ -39,13 +41,34 @@ const SECTIONS: { group: TripGroup; title: string }[] = [
   { group: "closed", title: "Cancelled and expired" },
 ];
 
-async function TripLists() {
-  const token = await requireToken("/trips");
+const TRIPS_PER_PAGE = 20;
+
+const hrefForPage = (page: number) => (page > 1 ? `/trips?page=${page}` : "/trips");
+
+async function TripLists({ searchParams }: { searchParams: PageProps<"/trips">["searchParams"] }) {
+  const page = readPage((await searchParams).page);
+  const here = hrefForPage(page);
+  const token = await requireToken(here);
   let trips: Trip[];
+  let totalPages: number;
   try {
-    ({ trips } = await orSignIn("/trips", () => listTrips(token)));
+    ({
+      trips,
+      meta: { totalPages },
+    } = await orSignIn(here, () => listTrips(token, page, TRIPS_PER_PAGE)));
   } catch (error) {
+    // orSignIn redirects by throwing: let that through to Next.js
+    unstable_rethrow(error);
     return <SectionError error={error} what="your trips" />;
+  }
+  if (trips.length === 0 && page > 1) {
+    // Past the last page (a stale link, or trips since cancelled away)
+    return (
+      <div className="grid justify-items-center gap-3 rounded-lg bg-subtle px-6 py-16 text-center">
+        <h2 className="t-h3">No trips on this page</h2>
+        <ButtonLink href="/trips">Back to your trips</ButtonLink>
+      </div>
+    );
   }
   if (trips.length === 0) {
     return (
@@ -90,6 +113,7 @@ async function TripLists() {
           </section>
         );
       })}
+      <Pagination page={page} totalPages={totalPages} hrefFor={hrefForPage} />
     </div>
   );
 }

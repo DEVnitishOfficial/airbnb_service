@@ -43,3 +43,9 @@ export function canCancel(trip: Pick<Trip, "status" | "checkInDate">, today: str
 export function utcToday(now = new Date()): string {
   return now.toISOString().slice(0, 10);
 }
+
+/** The trips list's ?page=N, as a whole page number from 1 */
+export function readPage(value: string | string[] | undefined): number {
+  const n = Math.trunc(Number(Array.isArray(value) ? value[0] : value));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, 10_000) : 1;
+}

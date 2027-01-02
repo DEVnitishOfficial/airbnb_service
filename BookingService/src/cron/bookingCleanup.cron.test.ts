@@ -36,7 +36,7 @@ const now = new Date("2027-01-10T10:00:00Z");
 const releaseCall = (bookingId: number) => [
   "http://hotel-service:3001/api/v1/rooms/release",
   { bookingId },
-  { headers: { "X-Internal-Token": "internal-token-for-tests" } },
+  { headers: { "X-Internal-Token": "internal-token-for-tests" }, timeout: 5000 },
 ];
 const markReleased = (id: number) => ({
   where: { id, status: "EXPIRED", releaseAt: null },

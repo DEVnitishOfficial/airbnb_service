@@ -12,16 +12,34 @@ export function formatCountdown(seconds: number): string {
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
+/** Whole seconds left until the deadline, rounded so it never reads 0 before the hold ends */
+export function secondsLeft(expiresAt: string, nowSeconds: number): number {
+  return Math.ceil(Date.parse(expiresAt) / 1000) - nowSeconds;
+}
+
+// While the page still shows the hold after it ended (the server's clock is
+// behind ours), ask again a few times, then leave it to the next visit
+export const EXPIRY_RETRY_MS = 2000;
+export const EXPIRY_RETRIES = 5;
+
 // "Your rooms are held for 09:42." When the time runs out the page is
-// re-rendered on the server, which then shows that the hold has ended.
+// re-rendered on the server, which then shows that the hold has ended and
+// drops this timer.
 export function HoldTimer({ expiresAt }: { expiresAt: string }) {
   const router = useRouter();
   const now = useNowSeconds();
-  const left = now === null ? null : Math.floor(Date.parse(expiresAt) / 1000) - now;
+  const left = now === null ? null : secondsLeft(expiresAt, now);
   const ended = left !== null && left <= 0;
 
   useEffect(() => {
-    if (ended) router.refresh();
+    if (!ended) return;
+    router.refresh();
+    let tries = 1;
+    const retry = setInterval(() => {
+      router.refresh();
+      if (++tries >= EXPIRY_RETRIES) clearInterval(retry);
+    }, EXPIRY_RETRY_MS);
+    return () => clearInterval(retry);
   }, [ended, router]);
 
   return (

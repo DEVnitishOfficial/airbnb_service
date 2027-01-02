@@ -38,6 +38,7 @@ function row(overrides: Record<string, unknown> = {}) {
     releaseAt: null,
     contactEmail: "guest@example.com",
     reviewReminderAt: null,
+    idempotencyKey: { idemKey: "key" },
     ...overrides,
   } as never;
 }
@@ -66,15 +67,22 @@ describe("toTripView", () => {
     const view = toTripView(
       row({ status: "PENDING", expiredAt: new Date("2027-01-10T09:59:00Z") }),
       now,
-      "key",
+      true,
     );
     expect(view.status).toBe("EXPIRED");
     expect(view).not.toHaveProperty("idempotencyKey");
   });
 
-  it("includes the confirm key only for a live hold", () => {
-    expect(toTripView(row({ status: "PENDING" }), now, "key").idempotencyKey).toBe("key");
-    expect(toTripView(row(), now, "key")).not.toHaveProperty("idempotencyKey");
+  it("includes the confirm key only for a live hold, and only when asked", () => {
+    expect(toTripView(row({ status: "PENDING" }), now, true).idempotencyKey).toBe("key");
+    expect(toTripView(row({ status: "PENDING" }), now)).not.toHaveProperty("idempotencyKey");
+    expect(toTripView(row(), now, true)).not.toHaveProperty("idempotencyKey");
+  });
+
+  it("reports a hold whose rooms were never held (no key yet) as failed", () => {
+    const view = toTripView(row({ status: "PENDING", idempotencyKey: null }), now, true);
+    expect(view.status).toBe("FAILED");
+    expect(view).not.toHaveProperty("idempotencyKey");
   });
 });
 
@@ -90,6 +98,7 @@ describe("listTripsService", () => {
     );
     expect(prisma.booking.count).toHaveBeenCalledWith({ where: { userId: 7 } });
     expect(trips).toHaveLength(1);
+    expect(trips[0]).not.toHaveProperty("idempotencyKey");
     expect(meta).toEqual({ page: 3, limit: 10, total: 21, totalPages: 3 });
   });
 });
@@ -114,14 +123,14 @@ describe("cancelTripService", () => {
         userId: 7,
         status: { in: ["PENDING", "CONFIRMED"] },
         checkInDate: { gt: now },
-        OR: [{ status: "CONFIRMED" }, { expiredAt: { gt: now } }],
+        OR: [{ status: "CONFIRMED" }, { expiredAt: { gt: now }, idempotencyKey: { isNot: null } }],
       },
       data: { status: "CANCELLED" },
     });
     expect(axios.post).toHaveBeenCalledWith(
       "http://hotel-service:3001/api/v1/rooms/release",
       { bookingId: 11 },
-      expect.anything(),
+      expect.objectContaining({ timeout: 5000 }),
     );
     expect(prisma.booking.updateMany).toHaveBeenLastCalledWith({
       where: { id: 11, status: "CANCELLED", releaseAt: null },
@@ -140,6 +149,12 @@ describe("cancelTripService", () => {
     ["someone else's booking", null, 404, /not found/],
     ["already cancelled", row({ status: "CANCELLED" }), 409, /cancelled/],
     ["a lapsed hold", row({ status: "PENDING", expiredAt: now }), 409, /expired/],
+    [
+      "a hold whose rooms were never held",
+      row({ status: "PENDING", idempotencyKey: null }),
+      409,
+      /didn't go through/,
+    ],
     ["a stay that has started", row({ status: "CONFIRMED" }), 409, /started/],
   ])("refuses %s and frees nothing", async (_, booking, statusCode, message) => {
     prisma.booking.updateMany.mockResolvedValueOnce({ count: 0 });

@@ -11,8 +11,14 @@ import logger, { errorField } from "../config/logger.config";
 
 export const MAX_TRIPS_PAGE_SIZE = 50;
 
+// How long a room release may take before it is left to the cleanup job
+export const RELEASE_TIMEOUT_MS = 5000;
+
 // What a guest sees of a booking. The idempotency key is the capability to
 // confirm a hold, so it is included only for the owner's PENDING booking.
+// The key is created only once HotelService holds the rooms, so a PENDING
+// booking without one never got its rooms (or it is unknown whether it did):
+// it shows as FAILED, and the cleanup job expires it and frees what it holds.
 export type TripView = {
   id: number;
   hotelId: number;
@@ -29,11 +35,21 @@ export type TripView = {
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
-export function toTripView(booking: Booking, now: Date, idempotencyKey?: string): TripView {
+type KeyedBooking = Booking & { idempotencyKey: { idemKey: string } | null };
+
+const withKey = { idempotencyKey: { select: { idemKey: true } } } as const;
+
+function viewStatus(booking: KeyedBooking, now: Date): BookingStatus {
+  if (booking.status !== "PENDING") return booking.status;
   // A hold past its expiry is expired, even before the cleanup job records it
-  const lapsed =
-    booking.status === "PENDING" && booking.expiredAt !== null && booking.expiredAt <= now;
-  const status: BookingStatus = lapsed ? "EXPIRED" : booking.status;
+  if (booking.expiredAt !== null && booking.expiredAt <= now) return "EXPIRED";
+  return booking.idempotencyKey ? "PENDING" : "FAILED";
+}
+
+/** The guest's view of a booking; `revealKey` adds the key to a live hold. */
+export function toTripView(booking: KeyedBooking, now: Date, revealKey = false): TripView {
+  const status = viewStatus(booking, now);
+  const idempotencyKey = revealKey ? booking.idempotencyKey?.idemKey : undefined;
   return {
     id: booking.id,
     hotelId: booking.hotelId,
@@ -59,6 +75,7 @@ export async function listTripsService(
   const [bookings, total] = await Promise.all([
     PrismaClient.booking.findMany({
       where: { userId },
+      include: withKey,
       orderBy: [{ checkInDate: "desc" }, { id: "desc" }],
       skip: (page - 1) * limit,
       take: limit,
@@ -75,12 +92,12 @@ export async function listTripsService(
 export async function getTripService(userId: number, bookingId: number, now: Date = new Date()) {
   const booking = await PrismaClient.booking.findFirst({
     where: { id: bookingId, userId },
-    include: { idempotencyKey: { select: { idemKey: true } } },
+    include: withKey,
   });
   if (!booking) {
     throw new NotFoundError("Booking not found");
   }
-  return toTripView(booking, now, booking.idempotencyKey?.idemKey);
+  return toTripView(booking, now, true);
 }
 
 // Bookings a guest may cancel: a hold, or a confirmed stay that hasn't started
@@ -91,6 +108,9 @@ const CANCELLABLE: BookingStatus[] = ["PENDING", "CONFIRMED"];
  * (00:00 UTC). The status change is one conditional update, so it can't race
  * a confirmation or the expiry job. The rooms are then released; if that call
  * fails, `releaseAt` stays null and the cleanup job releases them later.
+ * A hold is cancellable only once it has its key, which is created after
+ * HotelService holds the rooms: a cancel can't overtake a room assignment
+ * still in flight and record a release before the rooms are held.
  */
 export async function cancelTripService(userId: number, bookingId: number, now: Date = new Date()) {
   const { count } = await PrismaClient.booking.updateMany({
@@ -100,7 +120,7 @@ export async function cancelTripService(userId: number, bookingId: number, now: 
       status: { in: CANCELLABLE },
       checkInDate: { gt: now },
       // A lapsed hold is expired, not cancellable
-      OR: [{ status: "CONFIRMED" }, { expiredAt: { gt: now } }],
+      OR: [{ status: "CONFIRMED" }, { expiredAt: { gt: now }, idempotencyKey: { isNot: null } }],
     },
     data: { status: "CANCELLED" },
   });
@@ -112,11 +132,17 @@ export async function cancelTripService(userId: number, bookingId: number, now: 
 }
 
 async function whyNotCancellable(userId: number, bookingId: number, now: Date) {
-  const booking = await PrismaClient.booking.findFirst({ where: { id: bookingId, userId } });
+  const booking = await PrismaClient.booking.findFirst({
+    where: { id: bookingId, userId },
+    include: withKey,
+  });
   if (!booking) {
     return new NotFoundError("Booking not found");
   }
-  const status = toTripView(booking, now).status;
+  const status = viewStatus(booking, now);
+  if (status === "FAILED") {
+    return new ConflictError("This booking didn't go through, so there is nothing to cancel");
+  }
   if (!CANCELLABLE.includes(status)) {
     return new ConflictError(`This booking is ${status.toLowerCase()} and can't be cancelled`);
   }
@@ -129,7 +155,9 @@ export async function releaseCancelledRooms(bookingId: number): Promise<boolean>
     await axios.post(
       hotelUrl("/api/v1/rooms/release"),
       { bookingId },
-      { headers: internalHeaders() },
+      // Bounded: a stalled HotelService must not hold up the guest's answer or
+      // the cleanup run; on a timeout releaseAt stays null and cleanup retries
+      { headers: internalHeaders(), timeout: RELEASE_TIMEOUT_MS },
     );
     await PrismaClient.booking.updateMany({
       where: { id: bookingId, status: "CANCELLED", releaseAt: null },
@@ -137,7 +165,10 @@ export async function releaseCancelledRooms(bookingId: number): Promise<boolean>
     });
     return true;
   } catch (error) {
-    logger.error(`Error releasing cancelled booking ${bookingId}, will retry`, errorField(error));
+    logger.error("Error releasing a cancelled booking's rooms, will retry", {
+      bookingId,
+      ...errorField(error),
+    });
     return false;
   }
 }

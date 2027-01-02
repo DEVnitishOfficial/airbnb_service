@@ -22,7 +22,7 @@ const trip = {
   status: "PENDING",
   expiresAt: "2030-01-01T10:10:00Z",
   createdAt: "2030-01-01T10:00:00Z",
-  idempotencyKey: "0b1c6f7e-6a4d-4c2b-9a51-2f5d9c1e8a77",
+  idempotencyKey: "confirm-key-for-booking-11",
 };
 
 function confirm(id = "11") {

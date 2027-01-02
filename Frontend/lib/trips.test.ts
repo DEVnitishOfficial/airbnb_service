@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingReference, canCancel, tripGroup } from "./trips";
+import { bookingReference, canCancel, readPage, tripGroup } from "./trips";
 
 const today = "2027-03-10";
 
@@ -30,5 +30,16 @@ describe("bookingReference", () => {
   it("pads the id", () => {
     expect(bookingReference(42)).toBe("SW-00042");
     expect(bookingReference(1234567)).toBe("SW-1234567");
+  });
+});
+
+describe("readPage", () => {
+  it("reads a whole page number from 1, and falls back to 1", () => {
+    expect(readPage("3")).toBe(3);
+    expect(readPage(["2", "5"])).toBe(2);
+    expect(readPage("2.7")).toBe(2);
+    for (const bad of [undefined, "", "0", "-1", "abc", "Infinity"]) {
+      expect(readPage(bad)).toBe(1);
+    }
   });
 });

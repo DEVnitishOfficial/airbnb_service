@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BedDouble, CalendarDays, DoorOpen } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -168,6 +168,9 @@ function RoomRow({
 }) {
   const router = useRouter();
   const [reserving, setReserving] = useState(false);
+  // Busy while checkout loads too. It ends with the navigation, so a guest who
+  // comes Back (the page is kept, not remounted) finds Reserve usable again.
+  const [navigating, startNavigation] = useTransition();
   const [reserveError, setReserveError] = useState<{ title: string; body: string } | null>(null);
 
   // Holds the rooms, then goes to checkout to confirm
@@ -183,14 +186,15 @@ function RoomRow({
         checkOut: stay.checkOut,
         guests,
       });
-      router.push(`/book/${bookingId}`);
+      startNavigation(() => router.push(`/book/${bookingId}`));
     } catch (error) {
-      setReserving(false);
       if (isApiError(error) && error.code === "UNAUTHORIZED") {
         router.push(`/signin?next=${encodeURIComponent(returnTo)}`);
         return;
       }
       setReserveError(reserveProblem(error));
+    } finally {
+      setReserving(false);
     }
   }
 
@@ -270,7 +274,7 @@ function RoomRow({
         )}
         {availability?.available ? (
           signedIn ? (
-            <Button onClick={reserve} loading={reserving}>
+            <Button onClick={reserve} loading={reserving || navigating}>
               Reserve
             </Button>
           ) : (

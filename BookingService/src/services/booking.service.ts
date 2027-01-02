@@ -122,9 +122,6 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
         contactEmail: createBookingDTO.contactEmail,
       });
 
-      const idempotencyKey = generateIdempotencyKey();
-      await createIdempotencyKey(idempotencyKey, booking.id);
-
       // Mark the rooms as booked. HotelService assigns them only if every one is
       // still free, so a room another booking already holds is never taken over.
       try {
@@ -146,6 +143,13 @@ export async function createBookingService(createBookingDTO: CreateBookingDTO) {
         // PENDING, so the cleanup cron expires it and releases its rooms.
         throw error;
       }
+
+      // The key is the capability to confirm, so it exists only once the rooms
+      // are held: a booking whose reservation failed, or is still in flight,
+      // can't be confirmed or cancelled by the guest, and the cleanup cron
+      // expires it and releases whatever HotelService may have assigned.
+      const idempotencyKey = generateIdempotencyKey();
+      await createIdempotencyKey(idempotencyKey, booking.id);
 
       await sendBookingEmail("pending", booking);
       return {
