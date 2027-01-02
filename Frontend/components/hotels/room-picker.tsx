@@ -15,17 +15,10 @@ import { addDays, MAX_NIGHTS, nightsBetween, type Stay } from "@/lib/dates";
 import { useToday } from "@/lib/use-today";
 import { formatMoney, formatStayDate, plural, toMinor } from "@/lib/format";
 import type { RoomCategory, RoomNight } from "@/lib/api/schemas";
+import { ROOM_LABELS } from "@/lib/rooms";
 
 // "Choose your room" on the hotel page: pick dates, see which room types are
 // free for every night and what the stay costs. Dates live in the URL.
-
-const ROOM_LABELS: Record<RoomCategory["roomType"], { name: string; detail: string }> = {
-  SINGLE: { name: "Single room", detail: "1 single bed" },
-  DOUBLE: { name: "Double room", detail: "1 double bed" },
-  FAMILY: { name: "Family room", detail: "Space for 4" },
-  DELUXE: { name: "Deluxe room", detail: "1 king bed" },
-  SUITE: { name: "Suite", detail: "Separate living area" },
-};
 
 type Props = {
   rooms: RoomCategory[];
@@ -146,7 +139,14 @@ export function RoomPicker({ rooms, initialStay, guests, signedIn }: Props) {
 
       <ul className="grid gap-4">
         {rooms.map((room) => (
-          <RoomRow key={room.id} room={room} stay={stay} signedIn={signedIn} returnTo={here} />
+          <RoomRow
+            key={room.id}
+            room={room}
+            stay={stay}
+            guests={guests ?? 2}
+            signedIn={signedIn}
+            returnTo={here}
+          />
         ))}
       </ul>
     </div>
@@ -156,14 +156,44 @@ export function RoomPicker({ rooms, initialStay, guests, signedIn }: Props) {
 function RoomRow({
   room,
   stay,
+  guests,
   signedIn,
   returnTo,
 }: {
   room: RoomCategory;
   stay: Stay | null;
+  guests: number;
   signedIn: boolean;
   returnTo: string;
 }) {
+  const router = useRouter();
+  const [reserving, setReserving] = useState(false);
+  const [reserveError, setReserveError] = useState<{ title: string; body: string } | null>(null);
+
+  // Holds the rooms, then goes to checkout to confirm
+  async function reserve() {
+    if (!stay) return;
+    setReserving(true);
+    setReserveError(null);
+    try {
+      const { bookingId } = await postJson<{ bookingId: number }>("/api/bookings", {
+        hotelId: room.hotelId,
+        roomCategoryId: room.id,
+        checkIn: stay.checkIn,
+        checkOut: stay.checkOut,
+        guests,
+      });
+      router.push(`/book/${bookingId}`);
+    } catch (error) {
+      setReserving(false);
+      if (isApiError(error) && error.code === "UNAUTHORIZED") {
+        router.push(`/signin?next=${encodeURIComponent(returnTo)}`);
+        return;
+      }
+      setReserveError(reserveProblem(error));
+    }
+  }
+
   const label = ROOM_LABELS[room.roomType];
   const query = useQuery({
     queryKey: ["availability", room.id, stay?.checkIn, stay?.checkOut],
@@ -205,6 +235,11 @@ function RoomRow({
             {plural(room.roomCount, "room", "rooms")} of this type
           </span>
         </p>
+        {reserveError ? (
+          <Alert tone="danger" title={reserveError.title} className="mt-2" role="alert">
+            {reserveError.body}
+          </Alert>
+        ) : null}
         {query.isError ? (
           <Alert tone="danger" title="We couldn't check this room" className="mt-2" role="alert">
             {isApiError(query.error) && query.error.code === "RATE_LIMITED"
@@ -235,7 +270,7 @@ function RoomRow({
         )}
         {availability?.available ? (
           signedIn ? (
-            <Button disabled title="Online checkout opens in the next release">
+            <Button onClick={reserve} loading={reserving}>
               Reserve
             </Button>
           ) : (
@@ -247,4 +282,26 @@ function RoomRow({
       </div>
     </li>
   );
+}
+
+/** What to tell a guest whose reserve failed, by the API's error code. */
+function reserveProblem(error: unknown): { title: string; body: string } {
+  if (isApiError(error)) {
+    if (error.code === "CONFLICT" && /already have a booking/i.test(error.message)) {
+      return {
+        title: "You already have these dates here",
+        body: "Find the booking in your trips to finish or change it.",
+      };
+    }
+    if (error.code === "CONFLICT" || error.code === "NOT_FOUND") {
+      return {
+        title: "These rooms were just booked by someone else",
+        body: "Nothing was charged. Pick another room type or dates.",
+      };
+    }
+    if (error.code === "RATE_LIMITED") {
+      return { title: "Too many attempts", body: "Wait a moment, then press Reserve again." };
+    }
+  }
+  return { title: "We couldn't hold these rooms", body: "Try again in a moment." };
 }

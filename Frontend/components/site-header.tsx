@@ -87,6 +87,9 @@ async function AccountActions({ overPhoto }: { overPhoto: boolean }) {
   const initials = viewer.username.slice(0, 2).toUpperCase();
   return (
     <div className="flex items-center gap-2">
+      <ButtonLink href="/trips" variant={overPhoto ? "ghost-inverse" : "ghost"} size="sm">
+        Trips
+      </ButtonLink>
       <span
         className={cn(
           "flex items-center gap-2 rounded-full py-1 ps-1 pe-3 text-sm font-semibold",
